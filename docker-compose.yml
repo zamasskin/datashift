@@ -34,7 +34,6 @@ services:
       - mysql
     build:
       context: .
-      target: dependencies
     ports:
       - ${PORT}:${PORT}
       - 9229:9229
@@ -44,7 +43,6 @@ services:
       - DB_HOST=mysql
     volumes:
       - ./:/home/node/app
-    command: dumb-init node ace serve --watch --node-args="--inspect=0.0.0.0"
 
 volumes:
   dbdata:
