@@ -1,36 +1,29 @@
-# syntax=docker/dockerfile:1
+FROM node:22.16.0-alpine3.22 AS base
 
-# --- СТАДИЯ 1: Базовый образ ---
-FROM node:22-alpine AS base
-# Установка dumb-init для корректной обработки сигналов процесса (рекомендуется)
-RUN apk --no-cache add dumb-init
-RUN mkdir -p /home/node/app && chown node:node /home/node/app
-WORKDIR /home/node/app
-USER node
-RUN mkdir tmp
+# All deps stage
+FROM base AS deps
+WORKDIR /app
+ADD package.json package-lock.json ./
+RUN npm ci
 
-# --- СТАДИЯ 2: Установка зависимостей (включая devDependencies) ---
-FROM base AS dependencies
-COPY --chown=node:node ./package*.json ./
-RUN npm ci --prefer-offline --no-audit
+# Production only deps stage
+FROM base AS production-deps
+WORKDIR /app
+ADD package.json package-lock.json ./
+RUN npm ci --omit=dev
 
-# --- СТАДИЯ 3: Сборка приложения ---
-FROM dependencies AS build
-COPY --chown=node:node . .
-RUN node ace build --production
+# Build stage
+FROM base AS build
+WORKDIR /app
+COPY --from=deps /app/node_modules /app/node_modules
+ADD . .
+RUN node ace build
 
-# --- СТАДИЯ 4: Финальный образ для продакшена (только production dependencies) ---
-FROM base AS production
+# Production stage
+FROM base
 ENV NODE_ENV=production
-ENV PORT=3333
-ENV HOST=0.0.0.0
-
-# Копирование только production зависимостей
-COPY --chown=node:node ./package*.json ./
-RUN npm ci --production --prefer-offline --no-audit --silent
-
-# Копирование собранного приложения из стадии "build"
-COPY --chown=node:node --from=build /home/node/app/build ./build
-
-# Запуск приложения с использованием dumb-init
-CMD ["dumb-init", "node", "build/server.js"]
+WORKDIR /app
+COPY --from=production-deps /app/node_modules /app/node_modules
+COPY --from=build /app/build /app
+EXPOSE 8080
+CMD ["node", "./bin/server.js"]
