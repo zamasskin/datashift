@@ -33,8 +33,8 @@ RUN npm ci --omit=dev --no-audit --no-fund
 
 # Copy build output and static assets
 COPY --from=build /app/build ./build
-COPY --from=build /app/public ./public
-COPY --from=build /app/resources ./resources
+COPY --from=build /app/build/public ./public
+COPY --from=build /app/build/resources ./resources
 COPY --from=build /app/docker-entrypoint.sh ./docker-entrypoint.sh
 
 # Ensure entrypoint is executable
