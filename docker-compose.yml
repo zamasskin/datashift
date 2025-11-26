@@ -31,9 +31,11 @@ services:
     container_name: adonis_app
     restart: always
     depends_on:
-      - mysql
+      mysql:
+        condition: service_healthy
     build:
       context: .
+      target: production
     ports:
       - ${PORT}:${PORT}
       - 9229:9229
@@ -41,8 +43,10 @@ services:
       - .env
     environment:
       - DB_HOST=mysql
-    volumes:
-      - ./:/home/node/app
+      - HOST=0.0.0.0
+      - NODE_ENV=production
+      - SESSION_DRIVER=cookie
+      - SESSION_COOKIE_SECURE=false
 
 volumes:
   dbdata:
