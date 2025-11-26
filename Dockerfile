@@ -35,6 +35,7 @@ COPY --from=build /app/resources ./resources
 COPY --from=build /app/config ./config
 COPY --from=build /app/start ./start
 COPY --from=build /app/ace.js ./ace.js
+COPY --from=build /app/build/bin ./bin
 COPY --from=build /app/docker-entrypoint.sh ./docker-entrypoint.sh
 
 # Ensure entrypoint is executable
