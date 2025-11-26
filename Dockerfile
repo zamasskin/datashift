@@ -39,7 +39,12 @@ COPY --from=build /app/ace.js ./ace.js
 # Expose application port
 EXPOSE 3333
 
+# Copy entrypoint script to run migrations on container start
+COPY docker-entrypoint.sh ./docker-entrypoint.sh
+RUN chmod +x ./docker-entrypoint.sh
+
 USER appuser
 
-# Use compiled server entrypoint
+# Use entrypoint to run migrations, then exec default command
+ENTRYPOINT ["./docker-entrypoint.sh"]
 CMD ["node", "build/bin/server.js"]
