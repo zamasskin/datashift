@@ -13,7 +13,6 @@ COPY . .
 
 # Build TypeScript and any configured assets
 RUN npm run build
-RUN node ace.js migration:run
 
 # ---- Runtime stage ----
 FROM node:20-alpine AS runtime
@@ -36,11 +35,15 @@ COPY --from=build /app/resources ./resources
 COPY --from=build /app/config ./config
 COPY --from=build /app/start ./start
 COPY --from=build /app/ace.js ./ace.js
+COPY --from=build /app/docker-entrypoint.sh ./docker-entrypoint.sh
+
+# Ensure entrypoint is executable
+RUN chmod +x ./docker-entrypoint.sh
 
 # Expose application port
 EXPOSE 3333
 
 USER appuser
 
-# Use compiled server entrypoint
-CMD ["node", "build/bin/server.js"]
+# Use entrypoint to run migrations and then start server
+ENTRYPOINT ["sh", "./docker-entrypoint.sh"]
