@@ -26,18 +26,15 @@ ENV NODE_ENV=production \
 # Create non-root user for security
 RUN adduser -D -u 10001 appuser
 
-# Copy only build output and necessary runtime files
-COPY --from=build /app/build ./build
+# Install production dependencies in runtime stage
 COPY --from=build /app/package.json ./package.json
-COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/package-lock.json* ./
+RUN npm ci --omit=dev --no-audit --no-fund
+
+# Copy build output and static assets
+COPY --from=build /app/build ./build
 COPY --from=build /app/public ./public
 COPY --from=build /app/resources ./resources
-COPY --from=build /app/config ./config
-COPY --from=build /app/start ./start
-COPY --from=build /app/database ./database
-COPY --from=build /app/ace.js ./ace.js
-COPY --from=build /app/build/bin ./bin
-COPY --from=build /app/adonisrc.ts ./adonisrc.ts
 COPY --from=build /app/docker-entrypoint.sh ./docker-entrypoint.sh
 
 # Ensure entrypoint is executable
