@@ -18,7 +18,8 @@ services:
   adonis_app:
     container_name: adonis_app
     restart: always
-    depends_on: mysql
+    depends_on:
+      - mysql
     build:
       context: .
     ports:
