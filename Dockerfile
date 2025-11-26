@@ -1,49 +1,26 @@
-# Multi-stage Dockerfile for production
+ARG NODE_IMAGE=node:16.13.1-alpine
 
-# ---- Build stage ----
-FROM node:20-alpine AS build
-WORKDIR /app
+FROM $NODE_IMAGE AS base
+RUN apk --no-cache add dumb-init
+RUN mkdir -p /home/node/app && chown node:node /home/node/app
+WORKDIR /home/node/app
+USER node
+RUN mkdir tmp
 
-# Install dependencies first (better layer caching)
-COPY package.json package-lock.json* ./
-RUN npm ci --no-audit --no-fund
+FROM base AS dependencies
+COPY --chown=node:node ./package*.json ./
+RUN npm ci
+COPY --chown=node:node . .
 
-# Copy source
-COPY . .
+FROM dependencies AS build
+RUN node ace build --production
 
-# Build TypeScript and any configured assets
-RUN npm run build
-
-# ---- Runtime stage ----
-FROM node:20-alpine AS runtime
-WORKDIR /app
-
-# Set production env
-ENV NODE_ENV=production \
-    HOST=0.0.0.0 \
-    PORT=3333
-
-# Create non-root user for security
-RUN adduser -D -u 10001 appuser
-
-# Install production dependencies in runtime stage
-COPY --from=build /app/package.json ./package.json
-COPY --from=build /app/package-lock.json* ./
-RUN npm ci --omit=dev --no-audit --no-fund
-
-# Copy build output and static assets
-COPY --from=build /app/build ./build
-COPY --from=build /app/build/public ./public
-COPY --from=build /app/build/resources ./resources
-COPY --from=build /app/docker-entrypoint.sh ./docker-entrypoint.sh
-
-# Ensure entrypoint is executable
-RUN chmod +x ./docker-entrypoint.sh
-
-# Expose application port
-EXPOSE 3333
-
-USER appuser
-
-# Use entrypoint to run migrations and then start server
-ENTRYPOINT ["sh", "./docker-entrypoint.sh"]
+FROM base AS production
+ENV NODE_ENV=production
+ENV PORT=$PORT
+ENV HOST=0.0.0.0
+COPY --chown=node:node ./package*.json ./
+RUN npm ci --production
+COPY --chown=node:node --from=build /home/node/app/build .
+EXPOSE $PORT
+CMD [ "dumb-init", "node", "server.js" ]
