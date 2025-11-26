@@ -19,10 +19,12 @@ const DataSourcesController = () => import('#controllers/data_sources_controller
 const DatasetsController = () => import('#controllers/datasets_controller')
 const SqlController = () => import('#controllers/sql_controller')
 const UsersController = () => import('#controllers/users_controller')
+const InitController = () => import('#controllers/init_controller')
 const SearchController = () => import('#controllers/search_controller')
 const MetricsController = () => import('#controllers/metrics_controller')
 const EventsController = () => import('#controllers/events_controller')
 const SettingsController = () => import('#controllers/settings_controller')
+const SetupController = () => import('#controllers/setup_controller')
 
 // Login routes
 router.get('/login', [LoginController, 'create']).middleware(middleware.guest())
@@ -38,6 +40,12 @@ router.post('/logout', async ({ auth, response }) => {
 router.get('/terms', [PublicController, 'terms'])
 router.get('/privacy', [PublicController, 'privacy'])
 router.post('/settings/locale', [SettingsController, 'changeLocale'])
+// First-user setup page (accessible only when no users exist)
+router.get('/setup', [SetupController, 'create'])
+router.post('/setup', [SetupController, 'store'])
+
+// Bootstrap admin via HTTP with INIT_TOKEN
+router.post('/init/admin', [InitController, 'createAdmin'])
 
 router
   .group(() => {
