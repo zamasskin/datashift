@@ -29,7 +29,6 @@ services:
     environment:
       - DB_HOST=mysql
       - HOST=0.0.0.0
-      - NODE_ENV=production
       - SESSION_DRIVER=cookie
       - SESSION_COOKIE_SECURE=false
       - PORT=${PORT}
