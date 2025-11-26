@@ -1,6 +1,4 @@
-ARG NODE_IMAGE=node:16.13.1-alpine
-
-FROM base AS production
+FROM node:20-alpine AS production
 ENV NODE_ENV=production
 ENV PORT=$PORT
 ENV HOST=0.0.0.0
