@@ -167,7 +167,10 @@ export default class SqlService {
         username: String(config?.username),
         password: String(config?.password),
         database: String(config?.database),
-        request_timeout: 3000,
+        // Увеличиваем таймаут, чтобы не падать на крупных батчах
+        request_timeout: 30000,
+        // Включаем компрессию для ускорения сетевого обмена на больших объёмах
+        compression: { response: true, request: true },
       })
       try {
         const result = await client.query({ query: sqlWithValues, format: 'JSONEachRow' })
@@ -522,11 +525,23 @@ export default class SqlService {
           }
 
           if (insertRows.length > 0) {
-            await client.insert({ table, values: insertRows, format: 'JSONEachRow' })
-            savedCount += insertRows.length
+            // Чанкуем большую вставку, чтобы снизить нагрузку на один запрос
+            const chunkSize = 10000
+            for (let i = 0; i < insertRows.length; i += chunkSize) {
+              const chunk = insertRows.slice(i, i + chunkSize)
+              await client.insert({
+                table,
+                values: chunk,
+                format: 'JSONEachRow',
+                // Асинхронные вставки: быстрее возвращаются, ClickHouse сам докладывает данные
+                clickhouse_settings: { async_insert: 1, wait_for_async_insert: 0 },
+              } as any)
+              savedCount += chunk.length
+            }
           }
         } else {
           // Фолбэк: построчные проверки и операции
+          const insertBatch: Record<string, any>[] = []
           for (const row of rows) {
             const { setSql, setValues } = this.buildSet(savedMapping, row)
             const { whereSql, whereValues } = this.buildWhere(updateOn, row)
@@ -543,17 +558,33 @@ export default class SqlService {
               if (matched > 0) {
                 const setInlined = inline(setSql, setValues)
                 const updateSql = `ALTER TABLE ${table} UPDATE ${setInlined} WHERE ${whereCond}`
-                await client.command({ query: updateSql })
+                // Делаем мутацию неблокирующей, чтобы не ждать завершения
+                await client.command({
+                  query: updateSql,
+                  clickhouse_settings: { mutations_sync: 0 },
+                } as any)
                 savedCount++
                 continue
               }
             }
 
-            const insertCols = savedMapping.map((m) => m.tableColumn).join(', ')
-            const insertVals = setValues.map((v) => escapeLiteral(v)).join(', ')
-            const insertSql = `INSERT INTO ${table} (${insertCols}) VALUES (${insertVals})`
-            await client.command({ query: insertSql })
-            savedCount++
+            const obj: Record<string, any> = {}
+            for (const m of savedMapping) obj[m.tableColumn] = row[m.resultColumn]
+            insertBatch.push(obj)
+          }
+
+          if (insertBatch.length > 0) {
+            const chunkSize = 10000
+            for (let i = 0; i < insertBatch.length; i += chunkSize) {
+              const chunk = insertBatch.slice(i, i + chunkSize)
+              await client.insert({
+                table,
+                values: chunk,
+                format: 'JSONEachRow',
+                clickhouse_settings: { async_insert: 1, wait_for_async_insert: 0 },
+              } as any)
+              savedCount += chunk.length
+            }
           }
         }
       } finally {
