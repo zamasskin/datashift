@@ -4,10 +4,39 @@ set -eu
 project_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$project_dir"
 
+check_existing_database() {
+  # Let Compose resolve the project name, including COMPOSE_PROJECT_NAME in .env.
+  # Placeholder secrets allow config validation before .env.docker exists.
+  compose_config=$(APP_KEY=volume-check DB_PASSWORD=volume-check MYSQL_ROOT_PASSWORD=volume-check \
+    docker compose --project-directory "$project_dir" -f docker-compose.yml config --format yaml)
+  project_name=$(printf '%s\n' "$compose_config" | sed -n 's/^name: //p' | tr -d "\"'")
+  if [ -z "$project_name" ]; then
+    echo "Could not resolve the Compose project name; refusing to generate Docker secrets." >&2
+    exit 1
+  fi
+  # Listing (rather than inspecting) distinguishes an absent volume from daemon errors.
+  existing_volumes=$(docker volume ls \
+    --filter "label=com.docker.compose.project=$project_name" \
+    --filter 'label=com.docker.compose.volume=dbdata' --format '{{.Name}}')
+  if [ -n "$existing_volumes" ]; then
+    cat >&2 <<'EOF'
+An existing MySQL dbdata volume was found. No Docker secrets were generated.
+Copy .env.docker.example to .env.docker and transfer the original APP_KEY,
+DB_USER, DB_PASSWORD, DB_DATABASE, and MYSQL_ROOT_PASSWORD from .env (or your
+previous deployment environment). Preserve COMPOSE_PROJECT_NAME if it was set.
+Previous Compose defaults, when unset/empty: DB_USER=app, DB_PASSWORD=app,
+DB_DATABASE=app, MYSQL_ROOT_PASSWORD=root. Use the actual database credentials.
+Then rerun sh scripts/docker.sh. Do not delete dbdata to reset credentials.
+EOF
+    exit 1
+  fi
+}
+
 init_env() {
   if [ -f .env.docker ]; then
     return
   fi
+  check_existing_database
   command -v openssl >/dev/null 2>&1 || {
     echo "OpenSSL is required to generate Docker secrets." >&2
     exit 1

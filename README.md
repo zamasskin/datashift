@@ -59,18 +59,37 @@ DataShift is a Node.js + React + Vite application for configuring and monitoring
 
 ## Docker
 
-Requires Docker Engine/Desktop with Docker Compose v2 supporting `up --wait`,
+Requires a running Docker Engine/Desktop with Docker Compose v2 supporting `up --wait`,
 and OpenSSL (included on macOS and most Linux distributions). No host Node.js or MySQL is needed.
 
 ```sh
 sh scripts/docker.sh
 ```
 
-The launcher creates `.env.docker` with random application/database secrets on first
-launch, builds the image, waits for MySQL, applies migrations, and waits for the app
+For a fresh installation, the launcher creates `.env.docker` with random
+application/database secrets on first launch, builds the image, waits for MySQL, applies migrations, and waits for the app
 to become healthy. Open **http://localhost:3333/setup** to create the first admin.
 The initial setup is available until the first user exists; complete it before
 exposing the app to other people.
+
+### Upgrading an existing Docker installation
+
+If `.env.docker` is missing and the current Compose project already has a `dbdata`
+volume, the launcher stops before generating secrets or starting containers.
+MySQL keeps the credentials stored in that volume.
+
+1. Copy the template: `cp .env.docker.example .env.docker`.
+2. Transfer the original `APP_KEY`, `DB_USER`, `DB_PASSWORD`, `DB_DATABASE`, and
+   `MYSQL_ROOT_PASSWORD` from `.env` or the previous deployment environment.
+   Preserve `COMPOSE_PROJECT_NAME` too if it was set. For values that were unset
+   or empty, the previous Compose defaults were `app` for the database user,
+   password, and name, and `root` for the MySQL root password. Use the credentials
+   actually used to initialize MySQL; do not generate replacement passwords.
+3. Protect the file: `chmod 600 .env.docker`, then run `sh scripts/docker.sh`.
+
+Keep `dbdata` and your original `.env` during this migration. If `.env.docker`
+was already generated with new secrets for an existing volume, correct its
+credentials and `APP_KEY` before restarting.
 
 ### One configuration file
 
