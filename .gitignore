@@ -26,3 +26,6 @@ yarn-error.log
 data
 
 public/uploads
+
+# Docker runtime secrets
+.env.docker

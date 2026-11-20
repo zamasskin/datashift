@@ -59,40 +59,71 @@ DataShift is a Node.js + React + Vite application for configuring and monitoring
 
 ## Docker
 
-- Build image: `docker build -t datashift:latest .`
-- Run container: `docker run -p 3333:3333 -e APP_KEY=your_app_key datashift:latest`
-- Compose (app + MySQL): `docker compose up -d`
+Requires Docker Engine/Desktop with Docker Compose v2 supporting `up --wait`,
+and OpenSSL (included on macOS and most Linux distributions). No host Node.js or MySQL is needed.
 
-### Environment variables for Docker
+```sh
+sh scripts/docker.sh
+```
 
-- `APP_KEY` — required. Provide a strong random string.
-- `LOG_LEVEL` — optional, defaults to `info`.
-- `TZ` — optional, defaults to `UTC`.
-- Database (MySQL by default):
-  - `DB_HOST` — set to `db` when using compose.
-  - `DB_PORT` — `3306`.
-  - `DB_USER`, `DB_PASSWORD`, `DB_DATABASE` — defaults are `app`.
+The launcher creates `.env.docker` with random application/database secrets on first
+launch, builds the image, waits for MySQL, applies migrations, and waits for the app
+to become healthy. Open **http://localhost:3333/setup** to create the first admin.
+The initial setup is available until the first user exists; complete it before
+exposing the app to other people.
 
-### Using docker compose
+### One configuration file
 
-- Services:
-  - `app` — builds from `Dockerfile`, exposes `3333`.
-  - `db` — MySQL 8 with persistent volume and healthcheck.
-- Steps:
-  - Create `.env` (or export env) with at least `APP_KEY`.
-  - Start: `docker compose up -d`.
-  - Open: `http://localhost:3333`.
+All user-adjustable Docker settings live in **`.env.docker`**, documented by
+`.env.docker.example`. The development `.env` is not loaded into containers.
+Compose only maps the shared database credentials to MySQL's variable names and
+sets internal addresses (`mysql:3306`, `0.0.0.0:3333`) and production mode.
+Exported shell variables take precedence over the Docker env file, as with Compose.
 
-### Generating `APP_KEY`
+To customize settings before the first start:
 
-- macOS/Linux: `openssl rand -base64 32`
-- Paste into `.env` or pass with `-e APP_KEY=...`.
+```sh
+sh scripts/docker.sh init
+# Edit .env.docker, then:
+sh scripts/docker.sh
+```
 
-### Notes
+- `PORT` changes the host port; the container always listens on port `3333`.
+- `BIND_ADDRESS=127.0.0.1` limits access to this machine. To expose the app, set
+  an appropriate interface address and configure HTTPS.
+- The generated file explicitly sets `SESSION_COOKIE_SECURE=false` for local HTTP.
+  **Set it to `true` behind an HTTPS proxy**, for both session and CSRF cookies.
+  Compose defaults to `true` when the setting is absent.
+- `DB_USER`, `DB_DATABASE`, `DB_PASSWORD` configure both services. `DB_USER` must
+  be a non-root account. `MYSQL_ROOT_PASSWORD` is only passed to MySQL.
+- `LOG_LEVEL`, `TZ`, `DATASHIFT_PREVIEW_LIMIT`, `DATASHIFT_RUN_LIMIT` configure
+  application behavior.
 
-- Container runs with `NODE_ENV=production` and listens on `0.0.0.0:3333`.
-- Environment variables are injected at runtime; `.env` is not baked into the image.
-- To use PostgreSQL, swap the DB image and ports in `docker-compose.yml` and adjust envs.
+Keep `.env.docker` backed up securely: the launcher never overwrites it or rotates
+its secrets. MySQL initialization settings only apply to an empty database volume;
+changing passwords in this file does not change users in an existing database.
+Use the wrapper for all commands so the same configuration file is always loaded.
+
+```sh
+sh scripts/docker.sh logs -f adonis_app
+sh scripts/docker.sh ps
+sh scripts/docker.sh down
+sh scripts/docker.sh up -d --build --wait
+```
+
+For direct Compose usage, pass `--env-file .env.docker` explicitly:
+`docker compose --env-file .env.docker up -d --build --wait`.
+
+MySQL (`dbdata`), uploaded avatars (`uploads`), and SQLite sources stored under
+`/app/data` (`data`) use persistent named volumes. Use paths like `/app/data/source.sqlite`
+for SQLite connectors inside Docker. Existing host files in `data/` and
+`public/uploads/` are not copied into the image; import them into the volumes if
+needed. `down` preserves volumes; **`down -v` deletes their data**. Back up all
+three volumes along with `.env.docker` before moving the installation.
+
+The app runs in production mode and migrations run before every server start.
+MySQL is available only on the internal Compose network. If startup fails, inspect
+`sh scripts/docker.sh logs mysql adonis_app`.
 
 ## Project Structure
 

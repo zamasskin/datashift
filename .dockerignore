@@ -19,3 +19,10 @@ docker-compose*
 *.md
 .git
 .gitignore
+
+# Local secrets, databases, and uploaded user content
+.env.*
+!.env.example
+!.env.docker.example
+data/
+public/uploads/

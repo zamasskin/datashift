@@ -8,7 +8,7 @@ FROM node:22.16.0-alpine3.22 AS base
 # ==============================================================================
 FROM base AS deps
 WORKDIR /app
-ADD package.json package-lock.json ./
+COPY package.json package-lock.json ./
 RUN npm ci
 
 # ==============================================================================
@@ -16,7 +16,7 @@ RUN npm ci
 # ==============================================================================
 FROM base AS production-deps
 WORKDIR /app
-ADD package.json package-lock.json ./
+COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
 # ==============================================================================
@@ -25,7 +25,7 @@ RUN npm ci --omit=dev
 FROM base AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules /app/node_modules
-ADD . .
+COPY . .
 RUN node ace build
 
 # ==============================================================================
@@ -40,7 +40,8 @@ COPY --from=production-deps /app/node_modules /app/node_modules
 COPY --from=build /app/build /app
 
 # Открываем порт, который используется вашим приложением
+RUN mkdir -p /app/public/uploads /app/data
 EXPOSE 3333
 
 # Сначала принудительно накатываем миграции, а затем запускаем сервер
-CMD ["sh", "-c", "node ace migration:run --force && node ./bin/server.js"]
+CMD ["sh", "-c", "node ace migration:run --force && exec node ./bin/server.js"]

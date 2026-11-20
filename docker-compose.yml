@@ -1,43 +1,68 @@
-version: '3.9'
-
 services:
   mysql:
     image: mysql:8.0
-    command: ['--default-authentication-plugin=mysql_native_password']
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Run sh scripts/docker.sh init first}
       MYSQL_DATABASE: ${DB_DATABASE:-app}
       MYSQL_USER: ${DB_USER:-app}
-      MYSQL_PASSWORD: ${DB_PASSWORD:-app}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Run sh scripts/docker.sh init first}
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "${DB_USER:-app}", "-p${DB_PASSWORD:-app}"]
-      interval: 10s
+      test:
+        [
+          CMD-SHELL,
+          'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u "$$MYSQL_USER" "$$MYSQL_DATABASE" -e "SELECT 1" >/dev/null',
+        ]
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 20
+      start_period: 30s
     volumes:
       - dbdata:/var/lib/mysql
     restart: unless-stopped
 
   adonis_app:
-    container_name: adonis_app
-    restart: always
+    build:
+      context: .
+    init: true
+    restart: unless-stopped
     depends_on:
       mysql:
         condition: service_healthy
-    build:
-      context: .
     ports:
-      - "${PORT:-3333}:${PORT:-3333}"
-    env_file:
-      - .env
+      - '${BIND_ADDRESS:-127.0.0.1}:${PORT:-3333}:3333'
     environment:
-      - DB_HOST=mysql
-      - HOST=0.0.0.0
-      - SESSION_DRIVER=cookie
-      - SESSION_COOKIE_SECURE=false
-      - PORT=${PORT:-3333}
-      - APP_KEY=${APP_KEY}
-      - NODE_ENV=${NODE_ENV:-development}
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3333
+      APP_KEY: ${APP_KEY:?Run sh scripts/docker.sh init first}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TZ: ${TZ:-UTC}
+      SESSION_DRIVER: cookie
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: ${DB_USER:-app}
+      DB_PASSWORD: ${DB_PASSWORD:?Run sh scripts/docker.sh init first}
+      DB_DATABASE: ${DB_DATABASE:-app}
+      DATASHIFT_PREVIEW_LIMIT: ${DATASHIFT_PREVIEW_LIMIT:-100}
+      DATASHIFT_RUN_LIMIT: ${DATASHIFT_RUN_LIMIT:-100}
+    volumes:
+      - uploads:/app/public/uploads
+      - data:/app/data
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "fetch('http://127.0.0.1:3333/login').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
 
 volumes:
   dbdata:
+  uploads:
+  data:
