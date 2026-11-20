@@ -9,7 +9,28 @@ export type PlaceholderResult = {
   placeholders: string[]
 }
 
+type SqlDrivers = {
+  mysql: () => Promise<Pick<typeof import('mysql2/promise'), 'createConnection'>>
+  postgres: () => Promise<Pick<typeof import('pg'), 'Client'>>
+  clickhouse: () => Promise<Pick<typeof import('@clickhouse/client'), 'createClient'>>
+}
+
+/** Substitute bind markers without touching SQL strings, identifiers or comments. */
+function replaceBindings(sql: string, replace: () => string): string {
+  return sql.replace(
+    /'(?:''|[^'])*'|"(?:""|[^"])*"|--[^\n]*|\/\*[\s\S]*?\*\/|\$\$[\s\S]*?\$\$|\$([a-zA-Z_]\w*)\$[\s\S]*?\$\1\$|\?/g,
+    (token) => (token === '?' ? replace() : token)
+  )
+}
+
 export default class SqlService {
+  constructor(
+    private readonly drivers: SqlDrivers = {
+      mysql: () => import('mysql2/promise'),
+      postgres: () => import('pg'),
+      clickhouse: () => import('@clickhouse/client'),
+    }
+  ) {}
   async countSql(type: string, config: any, sql: string, variables?: string[]): Promise<number> {
     if (!sql || !String(sql).trim()) {
       throw new Error('SQL не может быть пустым')
@@ -90,7 +111,7 @@ export default class SqlService {
     }
 
     if (type === 'mysql') {
-      const mysql = await import('mysql2/promise')
+      const mysql = await this.drivers.mysql()
       const connection = await mysql.createConnection({
         host: String(config?.host),
         port: Number(config?.port),
@@ -112,7 +133,7 @@ export default class SqlService {
     }
 
     if (type === 'postgres') {
-      const pg = await import('pg')
+      const pg = await this.drivers.postgres()
       const client = new pg.Client({
         host: String(config?.host),
         port: Number(config?.port),
@@ -123,7 +144,11 @@ export default class SqlService {
       })
       await client.connect()
       try {
-        const res = await client.query(wrappedSql, variables)
+        let index = 0
+        const query = variables?.length
+          ? replaceBindings(wrappedSql, () => `$${++index}`)
+          : wrappedSql
+        const res = await client.query(query, variables)
         const columns = Array.isArray(res?.fields)
           ? res.fields.map((f: any) => f?.name).filter(Boolean)
           : undefined
@@ -154,13 +179,13 @@ export default class SqlService {
       let sqlWithValues = wrappedSql
       if (Array.isArray(variables) && variables.length > 0) {
         let i = 0
-        sqlWithValues = sqlWithValues.replace(/\?/g, () => {
+        sqlWithValues = replaceBindings(sqlWithValues, () => {
           const v = variables![i++]
           return escapeLiteral(v)
         })
       }
 
-      const chModule = await import('@clickhouse/client')
+      const chModule = await this.drivers.clickhouse()
       const { createClient } = chModule as any
       const client = createClient({
         url: `http://${String(config?.host)}:${Number(config?.port)}`,
@@ -191,7 +216,9 @@ export default class SqlService {
   }
 
   getByPath(obj: Record<string, any>, keyPath: string): any {
-    return keyPath.split('.').reduce((acc, key) => (acc === null ? undefined : acc[key]), obj)
+    return keyPath
+      .split('.')
+      .reduce((acc, key) => (acc === null || acc === undefined ? undefined : acc[key]), obj)
   }
 
   replaceSqlPlaceholders(sql: string, sources: Record<string, any> = {}): PlaceholderResult {
@@ -379,7 +406,7 @@ export default class SqlService {
         db.close()
       }
     } else if (type === 'mysql') {
-      const mysql = await import('mysql2/promise')
+      const mysql = await this.drivers.mysql()
       const connection = await mysql.createConnection({
         host: String(config?.host),
         port: Number(config?.port),
@@ -418,7 +445,7 @@ export default class SqlService {
         await connection.end()
       }
     } else if (type === 'postgres') {
-      const pg = await import('pg')
+      const pg = await this.drivers.postgres()
       const client = new pg.Client({
         host: String(config?.host),
         port: Number(config?.port),
@@ -430,8 +457,8 @@ export default class SqlService {
       await client.connect()
       try {
         for (const row of rows) {
-          const { setSql, setValues } = this.buildSet(savedMapping, row)
-          const { whereSql, whereValues } = this.buildWhere(updateOn, row, 'pg')
+          const { setSql, setValues } = this.buildSet(savedMapping, row, 'pg')
+          const { whereSql, whereValues } = this.buildWhere(updateOn, row, 'pg', setValues.length)
 
           let affected = 0
           if (whereSql) {
@@ -454,7 +481,7 @@ export default class SqlService {
         await client.end()
       }
     } else if (type === 'clickhouse') {
-      const chModule = await import('@clickhouse/client')
+      const chModule = await this.drivers.clickhouse()
       const { createClient } = chModule as any
       const client = createClient({
         url: `http://${String(config?.host)}:${Number(config?.port)}`,
@@ -481,7 +508,7 @@ export default class SqlService {
       }
       const inline = (sqlStr: string, vals: any[]): string => {
         let i = 0
-        return sqlStr.replace(/\?/g, () => escapeLiteral(vals[i++]))
+        return replaceBindings(sqlStr, () => escapeLiteral(vals[i++]))
       }
       try {
         // Если есть одно равенство по ключу, делаем массовую проверку существования
@@ -602,11 +629,12 @@ export default class SqlService {
    */
   private buildSet(
     savedMapping: Array<{ tableColumn: string; resultColumn: string }>,
-    row: Record<string, any>
+    row: Record<string, any>,
+    dialect: 'default' | 'pg' = 'default'
   ): { setSql: string; setValues: any[] } {
     const cols = savedMapping.map((m) => m.tableColumn)
     const vals = savedMapping.map((m) => row[m.resultColumn])
-    const setSql = cols.map((c) => `${c} = ?`).join(', ')
+    const setSql = cols.map((c, i) => `${c} = ${dialect === 'pg' ? `$${i + 1}` : '?'}`).join(', ')
     return { setSql, setValues: vals }
   }
 
@@ -621,7 +649,8 @@ export default class SqlService {
       cond?: 'and' | 'or'
     }>,
     row: Record<string, any>,
-    dialect: 'default' | 'pg' = 'default'
+    dialect: 'default' | 'pg' = 'default',
+    offset = 0
   ): { whereSql: string; whereValues: any[] } {
     if (!updateOn || updateOn.length === 0) return { whereSql: '', whereValues: [] }
     const parts: string[] = []
@@ -629,7 +658,7 @@ export default class SqlService {
     updateOn.forEach((u, idx) => {
       const op = u.operator || '='
       const cond = idx > 0 && u.cond ? u.cond.toUpperCase() : idx > 0 ? 'AND' : ''
-      const placeholder = dialect === 'pg' ? `$${values.length + 1}` : '?'
+      const placeholder = dialect === 'pg' ? `$${offset + values.length + 1}` : '?'
       parts.push(`${cond ? cond + ' ' : ''}${u.tableColumn} ${op} ${placeholder}`)
       values.push(row[u.aliasColumn])
     })

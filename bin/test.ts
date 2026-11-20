@@ -11,6 +11,9 @@
 */
 
 process.env.NODE_ENV = 'test'
+// Let the OS choose a free port; never attach tests to a developer's server.
+process.env.HOST = '127.0.0.1'
+process.env.PORT = '0'
 
 import 'reflect-metadata'
 import { Ignitor, prettyPrintError } from '@adonisjs/core'

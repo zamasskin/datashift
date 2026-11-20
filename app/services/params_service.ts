@@ -27,6 +27,8 @@ export class ParamsService {
     const dateInstance = moment()
 
     switch (paramsValue.type) {
+      case 'exact':
+        return moment(paramsValue.date).toDate()
       case 'add':
         for (const opts of paramsValue.ops) {
           dateInstance.add(opts.amount, opts.unit)

@@ -153,6 +153,45 @@ MySQL is available only on the internal Compose network. If startup fails, inspe
 - `database/` — Migrations/seeders (if used).
 
 
+## Tests
+
+Use Node.js 22 and install dependencies with `npm ci` so the installed AdonisJS
+versions match the lockfile. Configure the required variables from `.env.example`.
+CI supplies these variables directly.
+
+| Command | Checks |
+| --- | --- |
+| `npm test` | Unit tests and application integration tests |
+| `npm run test:unit` | Transformations, parameters, SQL parsing, stores and SSE |
+| `npm run test:functional` | HTTP, database operations, migration runner, scheduler and CLI |
+| `npm run test:coverage` | Tests with HTML, LCOV and JSON reports in `coverage/` |
+| `npm run test:scripts` | Docker helper scripts |
+| `npm run e2e` | Browser login, access control and authenticated page navigation |
+| `npm run test:all` | Coverage, scripts and browser tests |
+
+Application tests always use an in-memory SQLite database, run the real schema
+migrations, and roll back database changes after each integration test. SQL fixture
+files live in temporary directories. Browser tests build the frontend and start
+their own server on `127.0.0.1:3334` with an in-memory database and a disposable
+admin account. They refuse to reuse an existing server.
+
+Install the browser once with `npx playwright install chromium`. To use an already
+installed Chrome locally, run `PLAYWRIGHT_CHANNEL=chrome npm run e2e`.
+
+Coverage includes `app/` (excluding type-only interfaces), `commands/`, and
+`inertia/store/`. Minimum gates are 80% lines/statements, 85% functions, and 75%
+branches. Open `coverage/index.html` to inspect uncovered paths. React views are
+checked through Playwright; their coverage is not included in these percentages.
+SQLite integration tests execute real SQL. MySQL, PostgreSQL, and ClickHouse tests
+check driver contracts with test doubles, including generated SQL, bound values,
+batching, and connection cleanup; they do not establish compatibility with a live
+server. Upload error paths, every UI interaction, and all external database/server
+versions are not exhaustively covered. These gates are a regression baseline,
+not a claim of 100% project coverage.
+
+GitHub Actions runs type checking, lint, coverage, script tests and browser tests,
+and uploads coverage and browser failure artifacts.
+
 ## Development Tips
 
 - Common commands:

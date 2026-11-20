@@ -15,6 +15,7 @@ export default class LoginController {
     const password = request.input('password')
 
     if (!email || !password) {
+      response.status(422)
       return inertia.render(
         'login',
         {
@@ -30,6 +31,7 @@ export default class LoginController {
       await auth.use('web').login(user)
       return response.redirect('/')
     } catch (err) {
+      response.status(422)
       return inertia.render(
         'login',
         {

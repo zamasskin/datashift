@@ -1,0 +1,36 @@
+name: Tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      NODE_ENV: test
+      APP_KEY: abcdefghijklmnopqrstuvwxyz123456
+      HOST: 127.0.0.1
+      PORT: 3334
+      LOG_LEVEL: error
+      SESSION_DRIVER: cookie
+      DB_HOST: localhost
+      DB_PORT: 3306
+      DB_USER: unused
+      DB_DATABASE: unused
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test:scripts
+      - run: npm run test:coverage
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports
+          path: |
+            coverage
+            test-results

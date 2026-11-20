@@ -255,7 +255,6 @@ export default class CronSchedulerService {
             try {
               if (await this.isRunning(id)) {
                 // Пропускаем запуск и просто планируем следующий
-                scheduleNext()
                 return
               }
               await this.runner.runById(id, 'cron')

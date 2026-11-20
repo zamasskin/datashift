@@ -29,3 +29,6 @@ public/uploads
 
 # Docker runtime secrets
 .env.docker
+coverage
+playwright-report
+test-results
