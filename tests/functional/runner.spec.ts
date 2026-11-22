@@ -106,6 +106,67 @@ test.group('Migration runner', (group) => {
     assert.deepEqual(run.progress, [100])
     assert.isNotNull(run.finishedAt)
   })
+  test('replace initializes once across batches and resets on the next run', async ({
+    assert,
+    cleanup,
+  }) => {
+    const originalFetch = FetchConfigService.prototype.execute
+    const originalSave = SqlService.prototype.applySaveMappingToRows
+    FetchConfigService.prototype.execute = async function* () {
+      for (const rows of [[], [{ id: 1 }], [{ id: 2 }]]) {
+        yield {
+          data: dataset('result', rows),
+          meta: { params: {}, progressList: [100], suggestions: {} },
+        }
+      }
+    }
+    const strategies: string[] = []
+    SqlService.prototype.applySaveMappingToRows = async (mapping, rows) => {
+      strategies.push(mapping.strategy)
+      return rows.length
+    }
+    cleanup(() => {
+      FetchConfigService.prototype.execute = originalFetch
+      SqlService.prototype.applySaveMappingToRows = originalSave
+    })
+    const payload = {
+      id: migration.id,
+      trigger: 'api' as const,
+      params: [],
+      fetchConfigs: [{} as any],
+      saveMappings: [{ id: 'a', strategy: 'replace' }] as any,
+    }
+    for (let i = 0; i < 2; i++) {
+      assert.deepEqual(await runner.run(payload), { ok: true, summary: { a: 2 } })
+    }
+    assert.deepEqual(strategies, ['replace', 'insert', 'insert', 'replace', 'insert', 'insert'])
+    assert.equal(payload.saveMappings[0].strategy, 'replace')
+  })
+  test('replace clears an empty source that produces no batches', async ({ assert, cleanup }) => {
+    const originalFetch = FetchConfigService.prototype.execute
+    const originalSave = SqlService.prototype.applySaveMappingToRows
+    FetchConfigService.prototype.execute = async function* () {}
+    const calls: any[] = []
+    SqlService.prototype.applySaveMappingToRows = async (mapping, rows) => {
+      calls.push([mapping.strategy, rows])
+      return 0
+    }
+    cleanup(() => {
+      FetchConfigService.prototype.execute = originalFetch
+      SqlService.prototype.applySaveMappingToRows = originalSave
+    })
+    assert.deepEqual(
+      await runner.run({
+        id: migration.id,
+        trigger: 'api',
+        params: [],
+        fetchConfigs: [{} as any],
+        saveMappings: [{ id: 'a', strategy: 'replace' }] as any,
+      }),
+      { ok: true, summary: { a: 0 } }
+    )
+    assert.deepEqual(calls, [['replace', []]])
+  })
   test('canceled run stops before saving rows', async ({ assert, cleanup }) => {
     fakeFetch(cleanup, async () => {
       await MigrationRun.query().where('migrationId', migration.id).update({ status: 'canceled' })

@@ -81,6 +81,22 @@ export function SaveMappings({
                     {mapping.destinationId}
                   </div>
 
+                  <div className="text-sm">
+                    {t('migrations.mappingEditor.strategyLabel', 'Стратегия выгрузки')}:{' '}
+                    {t(
+                      `migrations.mappingEditor.strategies.${mapping.strategy ?? (mapping.updateOn?.length ? 'upsert' : 'insert')}`,
+                      mapping.strategy ?? (mapping.updateOn?.length ? 'upsert' : 'insert')
+                    )}
+                  </div>
+                  {(mapping.strategy === undefined ||
+                    ['upsert', 'update'].includes(mapping.strategy)) && (
+                    <div className="text-sm text-muted-foreground">
+                      {t('migrations.mappingEditor.updateColumns', 'Поля для обновления')}:{' '}
+                      {mapping.updateColumns?.join(', ') ??
+                        t('migrations.mappingEditor.allColumns', 'Все поля из соответствий')}
+                    </div>
+                  )}
+
                   <div className="space-y-1">
                     <div className="font-medium">
                       {t('migrations.mappingEditor.mappingsTitle', 'Соответствия колонок')}
@@ -106,33 +122,36 @@ export function SaveMappings({
                     )}
                   </div>
 
-                  <div className="space-y-1">
-                    <div className="font-medium">
-                      {t('migrations.mappingEditor.updateTitle', 'Условия обновления')}
+                  {(mapping.strategy === undefined ||
+                    ['upsert', 'update'].includes(mapping.strategy)) && (
+                    <div className="space-y-1">
+                      <div className="font-medium">
+                        {t('migrations.mappingEditor.updateTitle', 'Условия обновления')}
+                      </div>
+                      {mapping.updateOn?.length ? (
+                        <div className="flex flex-wrap gap-2">
+                          {mapping.updateOn.map((u: any, idx: number) => (
+                            <div
+                              key={idx}
+                              className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs"
+                              title={`${u?.tableColumn || ''} ${u?.operator || ''} ${u?.aliasColumn || ''}${u?.cond ? ` (${u?.cond})` : ''}`}
+                            >
+                              <span>{u?.tableColumn || ''}</span>
+                              <span>{u?.operator || ''}</span>
+                              <span>{u?.aliasColumn || ''}</span>
+                              {idx > 0 && u?.cond && (
+                                <span className="ml-1 text-muted-foreground">({u?.cond})</span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="text-sm text-muted-foreground">
+                          {t('migrations.mappingEditor.noConditions', 'Нет условий')}
+                        </div>
+                      )}
                     </div>
-                    {mapping.updateOn?.length ? (
-                      <div className="flex flex-wrap gap-2">
-                        {mapping.updateOn.map((u: any, idx: number) => (
-                          <div
-                            key={idx}
-                            className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs"
-                            title={`${u?.tableColumn || ''} ${u?.operator || ''} ${u?.aliasColumn || ''}${u?.cond ? ` (${u?.cond})` : ''}`}
-                          >
-                            <span>{u?.tableColumn || ''}</span>
-                            <span>{u?.operator || ''}</span>
-                            <span>{u?.aliasColumn || ''}</span>
-                            {idx > 0 && u?.cond && (
-                              <span className="ml-1 text-muted-foreground">({u?.cond})</span>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="text-sm text-muted-foreground">
-                        {t('migrations.mappingEditor.noConditions', 'Нет условий')}
-                      </div>
-                    )}
-                  </div>
+                  )}
                 </div>
               </ItemContent>
               <ItemFooter>

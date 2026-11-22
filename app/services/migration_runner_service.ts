@@ -92,6 +92,7 @@ export default class MigrationRunnerService {
       }
 
       const saveSummary: Record<string, number> = {}
+      const initializedMappings = new Set<SaveMapping>()
 
       for await (const { data, meta } of fetchConfigService.execute(fetchConfigs, initialResults)) {
         await migrationRun.refresh()
@@ -112,10 +113,31 @@ export default class MigrationRunnerService {
           if (migrationRun.status !== 'running') {
             return { ok: false, cancelled: true, summary: saveSummary }
           }
-          const count = await getSinkModule('sql').write(mapping, rows)
+          const effectiveMapping =
+            mapping.strategy === 'replace' && initializedMappings.has(mapping)
+              ? { ...mapping, strategy: 'insert' as const }
+              : mapping
+          const count = await getSinkModule('sql').write(effectiveMapping, rows)
+          initializedMappings.add(mapping)
           if (mapping && mapping.id) {
             saveSummary[mapping.id] = (saveSummary[mapping.id] || 0) + count
           }
+        }
+      }
+
+      await migrationRun.refresh()
+      if (migrationRun.status !== 'running') {
+        return { ok: false, cancelled: true, summary: saveSummary }
+      }
+
+      // An empty source still replaces the target with an empty result.
+      for (const mapping of saveMappings) {
+        if (mapping.strategy === 'replace' && !initializedMappings.has(mapping)) {
+          await migrationRun.refresh()
+          if (migrationRun.status !== 'running') {
+            return { ok: false, cancelled: true, summary: saveSummary }
+          }
+          saveSummary[mapping.id] = await getSinkModule('sql').write(mapping, [])
         }
       }
 

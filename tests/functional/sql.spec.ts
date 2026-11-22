@@ -124,6 +124,93 @@ test.group('SQL database integration', (group) => {
       ]
     )
   })
+  test('selected update columns preserve other fields while inserts use all mappings', async ({
+    assert,
+  }) => {
+    const mapping = {
+      destinationId: destination.id,
+      table: 'items',
+      strategy: 'upsert',
+      savedMapping: [
+        { tableColumn: 'name', resultColumn: 'label' },
+        { tableColumn: 'amount', resultColumn: 'value' },
+      ],
+      updateColumns: ['amount'],
+      updateOn: [{ tableColumn: 'id', aliasColumn: 'id', operator: '=' }],
+    }
+    const rows = [
+      { id: 1, label: 'Ignored', value: 99 },
+      { id: 99, label: 'New', value: 42 },
+    ]
+    assert.equal(await sql.applySaveMappingToRows(mapping, rows), 2)
+    // Unchanged values must still match, without inserting a duplicate.
+    assert.equal(await sql.applySaveMappingToRows(mapping, [rows[0]]), 1)
+    assert.deepEqual(
+      (await sql.executeSql('sqlite', source.config, 'SELECT * FROM items ORDER BY id')).rows,
+      [
+        { id: 1, name: "O'Reilly", amount: 99 },
+        { id: 2, name: 'Beta', amount: 20 },
+        { id: 3, name: 'Gamma', amount: 30 },
+        { id: 4, name: 'New', amount: 42 },
+      ]
+    )
+  })
+  test('update only skips missing records; insert only ignores conditions', async ({ assert }) => {
+    const mapping = {
+      destinationId: destination.id,
+      table: 'items',
+      strategy: 'update',
+      savedMapping: [{ tableColumn: 'name', resultColumn: 'name' }],
+      updateOn: [{ tableColumn: 'id', aliasColumn: 'id', operator: '=' }],
+    }
+    const rows = [
+      { id: 1, name: 'Updated' },
+      { id: 99, name: 'Skipped' },
+    ]
+    assert.equal(await sql.applySaveMappingToRows(mapping, rows), 1)
+    assert.equal(await sql.countSql('sqlite', source.config, 'SELECT * FROM items'), 3)
+    assert.equal(await sql.applySaveMappingToRows({ ...mapping, strategy: 'insert' }, rows), 2)
+    assert.equal(await sql.countSql('sqlite', source.config, 'SELECT * FROM items'), 5)
+  })
+  test('replace removes previous records, including for an empty result', async ({ assert }) => {
+    const mapping = {
+      destinationId: destination.id,
+      table: 'items',
+      strategy: 'replace',
+      savedMapping: [{ tableColumn: 'name', resultColumn: 'name' }],
+    }
+    assert.equal(await sql.applySaveMappingToRows(mapping, [{ name: 'Replacement' }]), 1)
+    assert.deepEqual(
+      (await sql.executeSql('sqlite', source.config, 'SELECT name FROM items')).rows,
+      [{ name: 'Replacement' }]
+    )
+    assert.equal(await sql.applySaveMappingToRows(mapping, []), 0)
+    assert.equal(await sql.countSql('sqlite', source.config, 'SELECT * FROM items'), 0)
+  })
+  test('invalid strategies, conditions and field selections fail before writing', async ({
+    assert,
+  }) => {
+    const mapping = {
+      destinationId: destination.id,
+      table: 'items',
+      strategy: 'upsert',
+      savedMapping: [{ tableColumn: 'name', resultColumn: 'name' }],
+      updateOn: [{ tableColumn: 'id', aliasColumn: 'id', operator: '=' }],
+    }
+    for (const invalid of [
+      { strategy: 'unknown' },
+      { updateColumns: [] },
+      { updateColumns: ['missing'] },
+      { updateColumns: 'name' },
+      { updateOn: [] },
+      { strategy: 'update', updateOn: [] },
+    ]) {
+      await rejects(() =>
+        sql.applySaveMappingToRows({ ...mapping, ...invalid }, [{ id: 1, name: 'Bad' }])
+      )
+    }
+    assert.equal(await sql.countSql('sqlite', source.config, 'SELECT * FROM items'), 3)
+  })
   test('save mapping without update rules always inserts and empty rows save zero', async ({
     assert,
   }) => {

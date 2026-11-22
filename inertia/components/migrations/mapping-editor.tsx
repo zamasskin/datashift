@@ -8,7 +8,7 @@ import {
   SelectValue,
 } from '~/components/ui/select'
 import { Button } from '~/components/ui/button'
-import type { SaveMapping } from '#interfaces/save_mapping'
+import { saveStrategies, type SaveMapping, type SaveStrategy } from '#interfaces/save_mapping'
 import { DataDestinationSelect } from '../datasource/data-destination-select'
 import { usePage } from '@inertiajs/react'
 import { TableSelect } from './table-select'
@@ -43,6 +43,12 @@ export function MappingEditor({
   )
   const [updateOnState, setUpdateOnState] = useState(config?.updateOn ?? [])
 
+  const [strategy, setStrategy] = useState<SaveStrategy>(
+    config?.strategy ?? (config && !config.updateOn?.length ? 'insert' : 'upsert')
+  )
+  const [updateColumns, setUpdateColumns] = useState<string[] | undefined>(config?.updateColumns)
+  const usesConditions = strategy === 'upsert' || strategy === 'update'
+
   // UI state for adding UpdateOn items
   const [updateOpen, setUpdateOpen] = useState(false)
   const [newUpdateTableColumn, setNewUpdateTableColumn] = useState('')
@@ -64,6 +70,8 @@ export function MappingEditor({
     setTable(config?.table || '')
     setSavedMappingState(config?.savedMapping ?? [])
     setUpdateOnState(config?.updateOn ?? [])
+    setStrategy(config?.strategy ?? (config && !config.updateOn?.length ? 'insert' : 'upsert'))
+    setUpdateColumns(config?.updateColumns)
   }
 
   const onSelectDestinationId = async (value: number) => {
@@ -134,6 +142,8 @@ export function MappingEditor({
     if (config) {
       setSavedMappingState(config.savedMapping ?? [])
       setUpdateOnState(config.updateOn ?? [])
+      setStrategy(config.strategy ?? (!config.updateOn?.length ? 'insert' : 'upsert'))
+      setUpdateColumns(config.updateColumns)
       setDestinationId(config.destinationId || 0)
     }
   }, [config])
@@ -161,12 +171,27 @@ export function MappingEditor({
       const a = item?.aliasColumn
       return !columns.includes(t) || !resultCols.includes(a)
     })
-    if (hasInvalidMappings || hasInvalidUpdateOns) {
+    if (hasInvalidMappings || (usesConditions && hasInvalidUpdateOns)) {
       setErrorMsg(
         t(
           'migrations.mappingEditor.invalidColumnsError',
           'Найдены выбранные колонки, которых нет в доступных списках. Исправьте соответствия/условия перед сохранением.'
         )
+      )
+      return
+    }
+    if (usesConditions && updateOnState.length === 0) {
+      setErrorMsg(
+        t('migrations.mappingEditor.conditionsRequired', 'Добавьте хотя бы одно условие.')
+      )
+      return
+    }
+    const selectedColumns = updateColumns?.filter((c) =>
+      savedMappingState.some((m) => m.tableColumn === c)
+    )
+    if (usesConditions && selectedColumns?.length === 0) {
+      setErrorMsg(
+        t('migrations.mappingEditor.columnsRequired', 'Выберите хотя бы одно поле для обновления.')
       )
       return
     }
@@ -176,6 +201,8 @@ export function MappingEditor({
       destinationId,
       table,
       savedMapping: savedMappingState,
+      strategy,
+      updateColumns: usesConditions ? selectedColumns : undefined,
       updateOn: updateOnState,
     }
     if (typeof onSave === 'function') onSave(payload)
@@ -210,6 +237,33 @@ export function MappingEditor({
               </Field>
             </div>
           </div>
+
+          <Field>
+            <FieldLabel>
+              {t('migrations.mappingEditor.strategyLabel', 'Стратегия выгрузки')}
+            </FieldLabel>
+            <Select value={strategy} onValueChange={(value) => setStrategy(value as SaveStrategy)}>
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {saveStrategies.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {t(`migrations.mappingEditor.strategies.${value}`, value)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p
+              className={
+                strategy === 'replace'
+                  ? 'text-sm text-destructive'
+                  : 'text-sm text-muted-foreground'
+              }
+            >
+              {t(`migrations.mappingEditor.strategyHints.${strategy}`, '')}
+            </p>
+          </Field>
 
           <div className="mt-2 space-y-3">
             <div className="flex items-center justify-between">
@@ -275,65 +329,109 @@ export function MappingEditor({
             )}
           </div>
 
-          <div className="mt-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="font-medium flex items-center gap-2">
-                {t('migrations.mappingEditor.updateTitle', 'Условия обновления')}
-                {loading && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
+          {usesConditions && (
+            <div className="space-y-3">
+              <div className="font-medium">
+                {t('migrations.mappingEditor.updateColumns', 'Поля для обновления')}
               </div>
-              <Button variant="outline" onClick={() => setUpdateOpen(true)} disabled={loading}>
-                {t('migrations.mappingEditor.addCondition', 'Добавить условие')}
-              </Button>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={updateColumns === undefined}
+                  onChange={(e) =>
+                    setUpdateColumns(
+                      e.target.checked ? undefined : savedMappingState.map((m) => m.tableColumn)
+                    )
+                  }
+                />
+                {t('migrations.mappingEditor.allColumns', 'Все поля из соответствий')}
+              </label>
+              {updateColumns !== undefined && (
+                <div className="flex flex-wrap gap-3">
+                  {savedMappingState.map((m) => (
+                    <label key={m.tableColumn} className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={updateColumns.includes(m.tableColumn)}
+                        onChange={(e) =>
+                          setUpdateColumns((prev) =>
+                            e.target.checked
+                              ? [...(prev ?? []), m.tableColumn]
+                              : (prev ?? []).filter((c) => c !== m.tableColumn)
+                          )
+                        }
+                      />
+                      {m.tableColumn}
+                    </label>
+                  ))}
+                </div>
+              )}
             </div>
+          )}
 
-            {updateOnState.length === 0 && (
-              <div className="text-sm text-muted-foreground">
-                {t('migrations.mappingEditor.noConditions', 'Пока нет добавленных условий')}
+          {usesConditions && (
+            <div className="mt-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="font-medium flex items-center gap-2">
+                  {t('migrations.mappingEditor.updateTitle', 'Условия обновления')}
+                  {loading && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
+                </div>
+                <Button variant="outline" onClick={() => setUpdateOpen(true)} disabled={loading}>
+                  {t('migrations.mappingEditor.addCondition', 'Добавить условие')}
+                </Button>
               </div>
-            )}
 
-            {updateOnState.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {updateOnState.map((item: any, idx: number) => {
-                  const invalidTable = !columns.includes(item?.tableColumn)
-                  const invalidAlias = !(
-                    Array.isArray(resultColumns) && resultColumns.includes(item?.aliasColumn)
-                  )
-                  return (
-                    <div
-                      key={idx}
-                      className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs"
-                      title={`${item.tableColumn || ''} ${item.operator || ''} ${item.aliasColumn || ''}${
-                        idx > 0 && item.cond ? ` (${item.cond})` : ''
-                      }${invalidTable || invalidAlias ? t('migrations.mappingEditor.invalidColumnsHint', ' (есть недоступные колонки)') : ''}`}
-                    >
-                      <span className={invalidTable ? 'text-destructive' : ''}>
-                        {item.tableColumn || ''}
-                      </span>
-                      <span>{item.operator || ''}</span>
-                      <span className={invalidAlias ? 'text-destructive' : ''}>
-                        {item.aliasColumn || ''}
-                      </span>
-                      {idx > 0 && item.cond && (
-                        <span className="ml-1 text-muted-foreground">({item.cond})</span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setUpdateOnState((prev) => prev.filter((_, i) => i !== idx))}
-                        className="ml-1 text-muted-foreground hover:text-destructive"
-                        aria-label={t(
-                          'migrations.mappingEditor.deleteCondition',
-                          'Удалить условие'
-                        )}
+              {updateOnState.length === 0 && (
+                <div className="text-sm text-muted-foreground">
+                  {t('migrations.mappingEditor.noConditions', 'Пока нет добавленных условий')}
+                </div>
+              )}
+
+              {updateOnState.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {updateOnState.map((item: any, idx: number) => {
+                    const invalidTable = !columns.includes(item?.tableColumn)
+                    const invalidAlias = !(
+                      Array.isArray(resultColumns) && resultColumns.includes(item?.aliasColumn)
+                    )
+                    return (
+                      <div
+                        key={idx}
+                        className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs"
+                        title={`${item.tableColumn || ''} ${item.operator || ''} ${item.aliasColumn || ''}${
+                          idx > 0 && item.cond ? ` (${item.cond})` : ''
+                        }${invalidTable || invalidAlias ? t('migrations.mappingEditor.invalidColumnsHint', ' (есть недоступные колонки)') : ''}`}
                       >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
+                        <span className={invalidTable ? 'text-destructive' : ''}>
+                          {item.tableColumn || ''}
+                        </span>
+                        <span>{item.operator || ''}</span>
+                        <span className={invalidAlias ? 'text-destructive' : ''}>
+                          {item.aliasColumn || ''}
+                        </span>
+                        {idx > 0 && item.cond && (
+                          <span className="ml-1 text-muted-foreground">({item.cond})</span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setUpdateOnState((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="ml-1 text-muted-foreground hover:text-destructive"
+                          aria-label={t(
+                            'migrations.mappingEditor.deleteCondition',
+                            'Удалить условие'
+                          )}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
           {errorMsg && <div className="text-sm text-destructive">{errorMsg}</div>}
           <div className="flex items-center gap-2">

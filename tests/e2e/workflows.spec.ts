@@ -70,3 +70,93 @@ test('source and destination creation have separate screens', async ({ page }) =
   await page.getByRole('button', { name: 'Создать', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Новый источник', exact: true })).toBeVisible()
 })
+
+test('export editor selects strategy and columns and persists changes', async ({ page }) => {
+  await page.route('**/migrations/fetch-config-test', (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          dataType: 'array_columns',
+          datasetId: 'read',
+          data: [],
+          meta: { columns: ['id', 'name'] },
+        },
+        meta: { params: {}, progressList: [], suggestions: {} },
+      },
+    })
+  )
+  await page.route('**/destinations/sql/tables', (route) =>
+    route.fulfill({ json: { tables: ['items'] } })
+  )
+  await page.route('**/destinations/sql/columns', (route) =>
+    route.fulfill({ json: { columns: { items: ['id', 'name'] } } })
+  )
+  await page.goto('/login')
+  await page.getByLabel('Email').fill('browser@example.test')
+  await page.getByLabel('Пароль', { exact: true }).fill('browser-password')
+  await page.getByRole('button', { name: 'Авторизоваться' }).click()
+  await expect(page).toHaveURL('http://127.0.0.1:3334/')
+  await page.goto('/migrations')
+  await page.getByRole('button', { name: 'Добавить миграцию' }).click()
+  await page.getByLabel('Имя миграции').fill('Export strategy check')
+  await page.getByRole('button', { name: 'Добавить', exact: true }).click()
+  await expect(page).toHaveURL(/\/migrations\/\d+$/)
+  // Seed the editor via its real save endpoint; SQL metadata and preview are isolated above.
+  await page.reload()
+  const props = JSON.parse((await page.locator('#app').getAttribute('data-page'))!).props
+  const response = await page.request.put(page.url(), {
+    headers: { 'X-CSRF-TOKEN': props.csrfToken },
+    maxRedirects: 0,
+    data: {
+      name: 'Export strategy check',
+      isActive: false,
+      params: [],
+      fetchConfigs: [
+        { id: 'read', type: 'sql', params: { sourceId: 1, query: 'SELECT id, name FROM items' } },
+      ],
+      saveMappings: [
+        {
+          id: 'save',
+          destinationId: 1,
+          table: 'items',
+          strategy: 'upsert',
+          savedMapping: [
+            { tableColumn: 'id', resultColumn: 'id' },
+            { tableColumn: 'name', resultColumn: 'name' },
+          ],
+          updateOn: [{ tableColumn: 'id', aliasColumn: 'id', operator: '=' }],
+        },
+      ],
+    },
+  })
+  expect(response.status()).toBe(302)
+  await page.reload()
+  const outputs = page
+    .locator('[data-slot="card"]')
+    .filter({ has: page.getByText('Выгрузки', { exact: true }) })
+  await outputs
+    .getByRole('button')
+    .filter({ has: page.locator('svg.lucide-settings') })
+    .click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Поля для обновления', { exact: true })).toBeVisible()
+  const strategy = dialog
+    .getByRole('combobox')
+    .filter({ hasText: 'Обновить или добавить по условиям' })
+  await strategy.click()
+  await page.getByRole('option', { name: 'Очистить и загрузить заново' }).click()
+  await expect(dialog.getByText('Поля для обновления', { exact: true })).toBeHidden()
+  await expect(dialog.getByText('Все записи таблицы будут удалены', { exact: false })).toBeVisible()
+  await dialog.getByRole('combobox').filter({ hasText: 'Очистить и загрузить заново' }).click()
+  await page.getByRole('option', { name: 'Только обновлять', exact: true }).click()
+  await dialog.getByLabel('Все поля из соответствий').uncheck()
+  await dialog.getByLabel('id', { exact: true }).uncheck()
+  await dialog.getByRole('button', { name: 'Добавить', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(outputs).toContainText('Только обновлять')
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  await expect(page.getByText('Миграция сохранена', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(outputs).toContainText('Только обновлять')
+  await expect(outputs).toContainText('Поля для обновления: name')
+})

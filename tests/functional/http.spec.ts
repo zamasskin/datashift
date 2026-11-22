@@ -261,6 +261,40 @@ test.group('HTTP application', (group) => {
     await migration.refresh()
     assert.equal(migration.name, 'Updated import')
     assert.deepEqual(migration.cronExpression, config.cronExpression)
+    const mapping = {
+      id: 'save',
+      destinationId: 1,
+      table: 'items',
+      strategy: 'upsert',
+      savedMapping: [{ tableColumn: 'name', resultColumn: 'name' }],
+      updateOn: [{ tableColumn: 'id', aliasColumn: 'id', operator: '=' }],
+      updateColumns: ['name'],
+    }
+    assert.equal(
+      (
+        await client.request(`/migrations/${migration.id}`, 'PUT', {
+          ...config,
+          saveMappings: [mapping],
+        })
+      ).status,
+      303
+    )
+    await migration.refresh()
+    assert.deepEqual(migration.saveMappings, [mapping])
+    for (const invalid of [
+      { strategy: 'invalid' },
+      { updateColumns: [] },
+      { updateColumns: ['missing'] },
+      { updateOn: [] },
+    ]) {
+      const result = await client.request(`/migrations/${migration.id}`, 'PUT', {
+        ...config,
+        saveMappings: [{ ...mapping, ...invalid }],
+      })
+      assert.isNotEmpty(result.data.props.errors)
+      await migration.refresh()
+      assert.deepEqual(migration.saveMappings, [mapping])
+    }
     assert.equal((await client.request('/migrations/invalid', 'PUT', config)).status, 404)
     assert.equal((await client.request('/migrations/999999', 'PUT', config)).status, 404)
     assert.equal((await client.request('/migrations', 'DELETE', { ids: [999999] })).status, 422)

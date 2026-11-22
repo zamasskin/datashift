@@ -128,7 +128,24 @@
     "selectOperatorPlaceholder": "Select operator",
     "condLabel": "Condition (cond)",
     "mappingsRequiredError": "Add at least one column mapping before saving.",
-    "invalidColumnsError": "Selected columns were not found among available lists. Fix mappings/conditions before saving."
+    "invalidColumnsError": "Selected columns were not found among available lists. Fix mappings/conditions before saving.",
+    "strategyLabel": "Export strategy",
+    "strategies": {
+      "upsert": "Update or insert by conditions",
+      "replace": "Clear and reload",
+      "insert": "Insert only",
+      "update": "Update only"
+    },
+    "strategyHints": {
+      "upsert": "Matching records are updated; other records are inserted.",
+      "replace": "All table records are deleted once per run, even for an empty result. Failure or cancellation may leave a partially loaded table.",
+      "insert": "All rows are inserted without matching. Repeated runs may create duplicates.",
+      "update": "Only matching records are updated. Other rows are skipped."
+    },
+    "updateColumns": "Columns to update",
+    "allColumns": "All mapped columns",
+    "conditionsRequired": "Add at least one condition.",
+    "columnsRequired": "Select at least one column to update."
   },
   "paramsEditor": {
     "label": "Parameters",

@@ -100,6 +100,57 @@ test.group('External SQL driver contracts', (group) => {
       assert.equal(calls.at(-1)!.method, type === 'clickhouse' ? 'close' : 'end')
     })
   }
+  for (const type of ['mysql', 'postgres', 'clickhouse']) {
+    test(`${type} strategies clear before inserting, bypass matching and skip missing updates`, async ({
+      assert,
+    }) => {
+      const destination = await DataDestination.create({ name: 'Strategy', type, config })
+      const mapping = {
+        destinationId: destination.id,
+        table: 'items',
+        savedMapping: [
+          { tableColumn: 'id', resultColumn: 'key' },
+          { tableColumn: 'name', resultColumn: 'name' },
+        ],
+        updateColumns: ['name'],
+        updateOn: [{ tableColumn: 'id', aliasColumn: 'key', operator: '=' }],
+      }
+      for (const strategy of ['replace', 'insert', 'update', 'upsert']) {
+        const { service, calls } = fixture(
+          type,
+          type === 'clickhouse' ? { json: async () => [] } : undefined
+        )
+        const count = await service.applySaveMappingToRows({ ...mapping, strategy }, [
+          { key: 2, name: 'New' },
+        ])
+        assert.equal(count, strategy === 'update' ? 0 : 1)
+        const writes = calls.filter((c) =>
+          ['execute', 'query', 'command', 'insert'].includes(c.method)
+        )
+        const queries = writes.map((c) =>
+          typeof c.args[0] === 'string' ? c.args[0] : (c.args[0].query ?? 'INSERT')
+        )
+        if (strategy === 'replace')
+          assert.equal(
+            queries[0],
+            type === 'clickhouse' ? 'TRUNCATE TABLE items' : 'DELETE FROM items'
+          )
+        if (strategy === 'insert') assert.lengthOf(writes, 1)
+        if (strategy === 'update') assert.isFalse(queries.some((q) => q.startsWith('INSERT')))
+        if (strategy === 'upsert' && type !== 'clickhouse') {
+          assert.equal(
+            queries[0],
+            type === 'postgres'
+              ? 'UPDATE items SET name = $1 WHERE id = $2'
+              : 'UPDATE items SET name = ? WHERE id = ?'
+          )
+          assert.deepEqual(writes[0].args[1], ['New', 2])
+          assert.deepEqual(writes[1].args[1], [2, 'New'])
+        }
+        assert.equal(calls.at(-1)!.method, type === 'clickhouse' ? 'close' : 'end')
+      }
+    })
+  }
   test('MySQL mapping updates before inserting and adds generated ID', async ({ assert }) => {
     const source = await DataDestination.create({ name: 'Driver', type: 'mysql', config })
     const { service, calls } = fixture('mysql')

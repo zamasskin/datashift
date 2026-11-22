@@ -579,18 +579,50 @@ export default class MigrationsController {
       cond: vine.enum(['and', 'or']).optional(),
     })
 
-    return vine.object({
-      id: vine.string().trim(),
-      destinationId: vine.number().withoutDecimals().positive(),
-      table: vine.string().trim(),
-      savedMapping: vine.array(
-        vine.object({
-          tableColumn: vine.string().trim(),
-          resultColumn: vine.string().trim(),
-        })
-      ),
-      updateOn: vine.array(updateOnSchema),
-    })
+    return vine
+      .object({
+        id: vine.string().trim(),
+        destinationId: vine.number().withoutDecimals().positive(),
+        table: vine.string().trim(),
+        savedMapping: vine.array(
+          vine.object({
+            tableColumn: vine.string().trim(),
+            resultColumn: vine.string().trim(),
+          })
+        ),
+        strategy: vine.enum(['upsert', 'replace', 'insert', 'update']).optional(),
+        updateColumns: vine.array(vine.string().trim()).minLength(1).optional(),
+        updateOn: vine.array(updateOnSchema),
+      })
+      .use(
+        vine.createRule((value, _options, field) => {
+          const mapping = value as any
+          if (!mapping || typeof mapping !== 'object') return
+          if (
+            (mapping.strategy === 'upsert' || mapping.strategy === 'update') &&
+            !mapping.updateOn?.length
+          ) {
+            field.report(
+              'Update conditions are required for this strategy',
+              'save_mapping_conditions',
+              field
+            )
+          }
+          if (
+            (mapping.strategy === undefined || ['upsert', 'update'].includes(mapping.strategy)) &&
+            Array.isArray(mapping.updateColumns)
+          ) {
+            const mapped = Array.isArray(mapping.savedMapping) ? mapping.savedMapping : []
+            if (
+              mapping.updateColumns.some(
+                (column: string) => !mapped.some((m: any) => m.tableColumn === column)
+              )
+            ) {
+              field.report('Select mapped columns to update', 'save_mapping_columns', field)
+            }
+          }
+        })()
+      )
   }
 
   /**

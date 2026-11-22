@@ -331,14 +331,37 @@ export default class SqlService {
     )
       ? mapping.savedMapping
       : []
+    const strategy = mapping.strategy ?? 'upsert'
+    if (!['upsert', 'replace', 'insert', 'update'].includes(strategy)) {
+      throw new Error(`Unknown save strategy: ${strategy}`)
+    }
+    const usesConditions = strategy === 'upsert' || strategy === 'update'
+    const updateMapping = !Array.isArray(mapping.updateColumns)
+      ? savedMapping
+      : savedMapping.filter((m) => mapping.updateColumns.includes(m.tableColumn))
+    if (
+      usesConditions &&
+      mapping.updateColumns !== undefined &&
+      (!Array.isArray(mapping.updateColumns) ||
+        updateMapping.length === 0 ||
+        mapping.updateColumns.some(
+          (column: string) => !savedMapping.some((m) => m.tableColumn === column)
+        ))
+    ) {
+      throw new Error('Select at least one mapped column to update')
+    }
     const updateOn: Array<{
       tableColumn: string
       aliasColumn: string
       operator: string
       cond?: 'and' | 'or'
-    }> = Array.isArray(mapping.updateOn) ? mapping.updateOn : []
+    }> = usesConditions && Array.isArray(mapping.updateOn) ? mapping.updateOn : []
 
     if (!destinationId || !table || savedMapping.length === 0) return 0
+
+    if ((strategy === 'update' || mapping.strategy === 'upsert') && updateOn.length === 0) {
+      throw new Error('Update conditions are required for this strategy')
+    }
 
     const ds = await DataDestination.find(destinationId)
     if (!ds) {
@@ -369,8 +392,13 @@ export default class SqlService {
 
       const db = new sqlite3.Database(absFile, sqlite3.OPEN_READWRITE)
       try {
+        if (strategy === 'replace') {
+          await new Promise<void>((resolve, reject) => {
+            db.run(`DELETE FROM ${table}`, (err: any) => (err ? reject(err) : resolve()))
+          })
+        }
         for (const row of rows) {
-          const { setSql, setValues } = this.buildSet(savedMapping, row)
+          const { setSql, setValues } = this.buildSet(updateMapping, row)
           const { whereSql, whereValues } = this.buildWhere(updateOn, row)
 
           let affected = 0
@@ -384,21 +412,25 @@ export default class SqlService {
             })
           }
 
-          if (affected === 0) {
+          if (affected === 0 && strategy !== 'update') {
             const insertCols = savedMapping.map((m) => m.tableColumn).join(', ')
             const placeholders = savedMapping.map(() => '?').join(', ')
             const insertSql = `INSERT INTO ${table} (${insertCols}) VALUES (${placeholders})`
             const insertId: number = await new Promise<number>((resolve, reject) => {
-              db.run(insertSql, setValues, function (err: any) {
-                if (err) return reject(err)
-                resolve(Number(this.lastID || 0))
-              })
+              db.run(
+                insertSql,
+                savedMapping.map((m) => row[m.resultColumn]),
+                function (err: any) {
+                  if (err) return reject(err)
+                  resolve(Number(this.lastID || 0))
+                }
+              )
             })
             if (insertId) {
               row[`${mapping.id}.ID`] = insertId
             }
             savedCount++
-          } else {
+          } else if (affected > 0) {
             savedCount++
           }
         }
@@ -416,8 +448,9 @@ export default class SqlService {
         connectTimeout: 3000,
       })
       try {
+        if (strategy === 'replace') await connection.execute(`DELETE FROM ${table}`)
         for (const row of rows) {
-          const { setSql, setValues } = this.buildSet(savedMapping, row)
+          const { setSql, setValues } = this.buildSet(updateMapping, row)
           const { whereSql, whereValues } = this.buildWhere(updateOn, row)
 
           let affected = 0
@@ -427,17 +460,20 @@ export default class SqlService {
             affected = Number(res?.affectedRows || 0)
           }
 
-          if (affected === 0) {
+          if (affected === 0 && strategy !== 'update') {
             const insertCols = savedMapping.map((m) => m.tableColumn).join(', ')
             const placeholders = savedMapping.map(() => '?').join(', ')
             const insertSql = `INSERT INTO ${table} (${insertCols}) VALUES (${placeholders})`
-            const [res]: any = await connection.execute(insertSql, setValues)
+            const [res]: any = await connection.execute(
+              insertSql,
+              savedMapping.map((m) => row[m.resultColumn])
+            )
             const insertId = Number(res?.insertId || 0)
             if (insertId) {
               row[`${mapping.id}.ID`] = insertId
             }
             savedCount++
-          } else {
+          } else if (affected > 0) {
             savedCount++
           }
         }
@@ -456,8 +492,9 @@ export default class SqlService {
       })
       await client.connect()
       try {
+        if (strategy === 'replace') await client.query(`DELETE FROM ${table}`)
         for (const row of rows) {
-          const { setSql, setValues } = this.buildSet(savedMapping, row, 'pg')
+          const { setSql, setValues } = this.buildSet(updateMapping, row, 'pg')
           const { whereSql, whereValues } = this.buildWhere(updateOn, row, 'pg', setValues.length)
 
           let affected = 0
@@ -467,13 +504,16 @@ export default class SqlService {
             affected = Number(res?.rowCount || 0)
           }
 
-          if (affected === 0) {
+          if (affected === 0 && strategy !== 'update') {
             const insertCols = savedMapping.map((m) => m.tableColumn).join(', ')
             const placeholders = savedMapping.map((_, i) => `$${i + 1}`).join(', ')
             const insertSql = `INSERT INTO ${table} (${insertCols}) VALUES (${placeholders})`
-            await client.query(insertSql, setValues)
+            await client.query(
+              insertSql,
+              savedMapping.map((m) => row[m.resultColumn])
+            )
             savedCount++
-          } else {
+          } else if (affected > 0) {
             savedCount++
           }
         }
@@ -511,6 +551,8 @@ export default class SqlService {
         return replaceBindings(sqlStr, () => escapeLiteral(vals[i++]))
       }
       try {
+        if (strategy === 'replace') await client.command({ query: `TRUNCATE TABLE ${table}` })
+        if (rows.length === 0) return 0
         // Если есть одно равенство по ключу, делаем массовую проверку существования
         const canBulkCheck =
           Array.isArray(updateOn) && updateOn.length === 1 && (updateOn[0].operator || '=') === '='
@@ -534,7 +576,7 @@ export default class SqlService {
 
           const insertRows: Record<string, any>[] = []
           for (const row of rows) {
-            const { setSql, setValues } = this.buildSet(savedMapping, row)
+            const { setSql, setValues } = this.buildSet(updateMapping, row)
             const { whereSql, whereValues } = this.buildWhere(updateOn, row)
             const keyValStr = str(row[keyAlias])
 
@@ -544,7 +586,7 @@ export default class SqlService {
               const updateSql = `ALTER TABLE ${table} UPDATE ${setInlined} WHERE ${whereCond}`
               await client.command({ query: updateSql })
               savedCount++
-            } else {
+            } else if (strategy !== 'update') {
               const obj: Record<string, any> = {}
               for (const m of savedMapping) obj[m.tableColumn] = row[m.resultColumn]
               insertRows.push(obj)
@@ -570,7 +612,7 @@ export default class SqlService {
           // Фолбэк: построчные проверки и операции
           const insertBatch: Record<string, any>[] = []
           for (const row of rows) {
-            const { setSql, setValues } = this.buildSet(savedMapping, row)
+            const { setSql, setValues } = this.buildSet(updateMapping, row)
             const { whereSql, whereValues } = this.buildWhere(updateOn, row)
 
             let matched = 0
@@ -595,9 +637,11 @@ export default class SqlService {
               }
             }
 
-            const obj: Record<string, any> = {}
-            for (const m of savedMapping) obj[m.tableColumn] = row[m.resultColumn]
-            insertBatch.push(obj)
+            if (strategy !== 'update') {
+              const obj: Record<string, any> = {}
+              for (const m of savedMapping) obj[m.tableColumn] = row[m.resultColumn]
+              insertBatch.push(obj)
+            }
           }
 
           if (insertBatch.length > 0) {
