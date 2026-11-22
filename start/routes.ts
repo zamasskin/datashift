@@ -15,6 +15,8 @@ const StreamsController = () => import('#controllers/streams_controller')
 const MigrationsController = () => import('#controllers/migrations_controller')
 const LoginController = () => import('#controllers/login_controller')
 const PublicController = () => import('#controllers/public_controller')
+const DataDestinationsController = () => import('#controllers/data_destinations_controller')
+const DestinationSqlController = () => import('#controllers/destination_sql_controller')
 const DataSourcesController = () => import('#controllers/data_sources_controller')
 const DatasetsController = () => import('#controllers/datasets_controller')
 const SqlController = () => import('#controllers/sql_controller')
@@ -73,6 +75,14 @@ router
     router.post('/sources', [DataSourcesController, 'store'])
     router.put('/sources', [DataSourcesController, 'update'])
     router.delete('/sources', [DataSourcesController, 'destroy'])
+
+    // Data destinations
+    router.get('/destinations', [DataDestinationsController, 'index'])
+    router.post('/destinations', [DataDestinationsController, 'store'])
+    router.put('/destinations', [DataDestinationsController, 'update'])
+    router.delete('/destinations', [DataDestinationsController, 'destroy'])
+    router.post('/destinations/sql/tables', [DestinationSqlController, 'listTables'])
+    router.post('/destinations/sql/columns', [DestinationSqlController, 'listColumns'])
 
     // Datasets
     router.get('/datasets', [DatasetsController, 'index'])

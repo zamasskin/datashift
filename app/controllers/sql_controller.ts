@@ -6,18 +6,21 @@ import { HttpContext } from '@adonisjs/core/http'
 import path from 'node:path'
 
 export default class SqlController {
+  protected model = DataSource
+  protected idField = 'dataSourceId'
+  protected notFoundMessage = 'Источник данных не найден'
   /**
    * Возвращает список таблиц для указанного источника данных
    */
   async listTables({ request, response }: HttpContext) {
     const payload = {
-      dataSourceId: Number(request.input('dataSourceId')),
+      dataSourceId: Number(request.input(this.idField)),
       schema: String(request.input('schema') || ''),
     }
 
-    const ds = await DataSource.find(payload.dataSourceId)
+    const ds = await this.model.find(payload.dataSourceId)
     if (!ds) {
-      return response.status(404).send({ error: 'Источник данных не найден' })
+      return response.status(404).send({ error: this.notFoundMessage })
     }
 
     try {
@@ -142,7 +145,7 @@ export default class SqlController {
    */
   async listColumns({ request, response }: HttpContext) {
     const payload = {
-      dataSourceId: Number(request.input('dataSourceId')),
+      dataSourceId: Number(request.input(this.idField)),
       table: request.input('table') as string | string[] | undefined,
       schema: String(request.input('schema') || ''),
     }
@@ -157,9 +160,9 @@ export default class SqlController {
       return response.status(422).send({ error: 'Параметр table обязателен' })
     }
 
-    const ds = await DataSource.find(payload.dataSourceId)
+    const ds = await this.model.find(payload.dataSourceId)
     if (!ds) {
-      return response.status(404).send({ error: 'Источник данных не найден' })
+      return response.status(404).send({ error: this.notFoundMessage })
     }
 
     try {

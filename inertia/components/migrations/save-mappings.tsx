@@ -60,7 +60,7 @@ export function SaveMappings({
             )}
           </AlertDescription>
           <div className="col-start-2 mt-2">
-            <a href="/sources">
+            <a href="/destinations">
               <Button size="sm" variant="outline">
                 {t('migrations.saveMappings.openConnectionsBtn', 'Открыть подключения')}
               </Button>
@@ -76,11 +76,9 @@ export function SaveMappings({
               <ItemContent>
                 <div className="space-y-2 p-1">
                   <div className="text-sm text-muted-foreground">
-                    {t('migrations.saveMappings.idPrefix', 'ID:')} {mapping.id} · {t(
-                      'migrations.saveMappings.sourcePrefix',
-                      'Подключение:'
-                    )}{' '}
-                    {mapping.sourceId}
+                    {t('migrations.saveMappings.idPrefix', 'ID:')} {mapping.id} ·{' '}
+                    {t('migrations.saveMappings.destinationPrefix', 'Приёмник:')}{' '}
+                    {mapping.destinationId}
                   </div>
 
                   <div className="space-y-1">

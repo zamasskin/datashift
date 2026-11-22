@@ -9,7 +9,8 @@
       "sources": "Sources",
       "datasets": "Datasets",
       "migrations": "Migrations",
-      "tasks": "Tasks"
+      "tasks": "Tasks",
+      "destinations": "Destinations"
     },
     "createMenu": {
       "source": "Source",

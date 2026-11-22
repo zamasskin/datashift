@@ -7,7 +7,7 @@ export type UpdateOn = {
 
 export type SaveMapping = {
   id: string
-  sourceId: number
+  destinationId: number
   table: string
   savedMapping: Record<string, string>[]
   updateOn: UpdateOn[]

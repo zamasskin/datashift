@@ -58,8 +58,8 @@ test('SQL rejects unsupported source types', async () => {
 for (const mapping of [
   null,
   {},
-  { sourceId: 1, table: 't' },
-  { sourceId: 0, table: 't', savedMapping: [{}] },
+  { destinationId: 1, table: 't' },
+  { destinationId: 0, table: 't', savedMapping: [{}] },
 ]) {
   test(`SQL ignores incomplete save mapping ${JSON.stringify(mapping)}`, async ({ assert }) => {
     assert.equal(await service.applySaveMappingToRows(mapping, [{ id: 1 }]), 0)

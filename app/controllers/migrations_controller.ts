@@ -5,6 +5,7 @@ import type { MergeConfig } from '#interfaces/merge_config'
 import type { ModificationConfig } from '#interfaces/modification_config'
 import type { DateParamValue, Param } from '#interfaces/params'
 import DataSource from '#models/data_source'
+import DataDestination from '#models/data_destination'
 import Migration from '#models/migration'
 import type { HttpContext } from '@adonisjs/core/http'
 import vine from '@vinejs/vine'
@@ -73,6 +74,7 @@ export default class MigrationsController {
     return inertia.render('migrations/edit', {
       migration,
       dataSources,
+      dataDestinations: await DataDestination.query().preload('user'),
       pageTitle: i18n.t('migrations.edit.title'),
     })
   }
@@ -579,7 +581,7 @@ export default class MigrationsController {
 
     return vine.object({
       id: vine.string().trim(),
-      sourceId: vine.number().withoutDecimals().positive(),
+      destinationId: vine.number().withoutDecimals().positive(),
       table: vine.string().trim(),
       savedMapping: vine.array(
         vine.object({

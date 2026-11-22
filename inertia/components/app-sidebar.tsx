@@ -37,8 +37,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     },
 
     {
-      title: String(t('layout.root.nav.sources', 'Подключения')),
+      title: String(t('layout.root.nav.sources', 'Источники')),
       url: '/sources',
+      icon: <Plug />,
+    },
+    {
+      title: String(t('layout.root.nav.destinations', 'Приёмники')),
+      url: '/destinations',
       icon: <Plug />,
     },
   ]

@@ -9,7 +9,7 @@ import {
 } from '~/components/ui/select'
 import { Button } from '~/components/ui/button'
 import type { SaveMapping } from '#interfaces/save_mapping'
-import { DataSourceSelect } from '../datasource/data-source-select'
+import { DataDestinationSelect } from '../datasource/data-destination-select'
 import { usePage } from '@inertiajs/react'
 import { TableSelect } from './table-select'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog'
@@ -34,7 +34,7 @@ export function MappingEditor({
 }: MappingEditorProps) {
   const { csrfToken } = usePage().props as any
   const { t } = useI18n()
-  const [sourceId, setSourceId] = useState<number>(config?.sourceId || 0)
+  const [destinationId, setDestinationId] = useState<number>(config?.destinationId || 0)
   const [loading, setLoading] = useState(false)
   const [table, setTable] = useState<string>(config?.table || '')
   const [columns, setColumns] = useState<string[]>([])
@@ -60,26 +60,26 @@ export function MappingEditor({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const resetForm = () => {
-    setSourceId(config?.sourceId || 0)
+    setDestinationId(config?.destinationId || 0)
     setTable(config?.table || '')
     setSavedMappingState(config?.savedMapping ?? [])
     setUpdateOnState(config?.updateOn ?? [])
   }
 
-  const onSelectSourceId = async (value: number) => {
+  const onSelectDestinationId = async (value: number) => {
     if (!value) {
       setTables([])
       return
     }
     try {
       setLoading(true)
-      const res = await fetch('/sql/tables', {
+      const res = await fetch('/destinations/sql/tables', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
         },
-        body: JSON.stringify({ dataSourceId: value /*, schema: 'public' для Postgres */ }),
+        body: JSON.stringify({ dataDestinationId: value /*, schema: 'public' для Postgres */ }),
       })
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
@@ -99,13 +99,13 @@ export function MappingEditor({
     if (!table) return
     try {
       setLoading(true)
-      const res = await fetch('/sql/columns', {
+      const res = await fetch('/destinations/sql/columns', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
         },
-        body: JSON.stringify({ dataSourceId: sourceId, table }),
+        body: JSON.stringify({ dataDestinationId: destinationId, table }),
       })
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
@@ -123,26 +123,31 @@ export function MappingEditor({
   }
 
   useEffect(() => {
-    onSelectSourceId(sourceId)
-  }, [sourceId])
+    onSelectDestinationId(destinationId)
+  }, [destinationId])
 
   useEffect(() => {
     if (table) fetchColumnsTable(table)
-  }, [sourceId, table])
+  }, [destinationId, table])
 
   useEffect(() => {
     if (config) {
       setSavedMappingState(config.savedMapping ?? [])
       setUpdateOnState(config.updateOn ?? [])
-      setSourceId(config.sourceId || 0)
+      setDestinationId(config.destinationId || 0)
     }
   }, [config])
 
   const handleSave = () => {
-    if (!sourceId) return
+    if (!destinationId) return
     // Require at least one mapping before saving
     if (savedMappingState.length === 0) {
-  setErrorMsg(t('migrations.mappingEditor.mappingsRequiredError', 'Добавьте хотя бы одно соответствие колонок перед сохранением.'))
+      setErrorMsg(
+        t(
+          'migrations.mappingEditor.mappingsRequiredError',
+          'Добавьте хотя бы одно соответствие колонок перед сохранением.'
+        )
+      )
       return
     }
     const resultCols = Array.isArray(resultColumns) ? resultColumns : []
@@ -158,17 +163,17 @@ export function MappingEditor({
     })
     if (hasInvalidMappings || hasInvalidUpdateOns) {
       setErrorMsg(
-  t(
-    'migrations.mappingEditor.invalidColumnsError',
-    'Найдены выбранные колонки, которых нет в доступных списках. Исправьте соответствия/условия перед сохранением.'
-  )
+        t(
+          'migrations.mappingEditor.invalidColumnsError',
+          'Найдены выбранные колонки, которых нет в доступных списках. Исправьте соответствия/условия перед сохранением.'
+        )
       )
       return
     }
     setErrorMsg(null)
     const payload: SaveMapping = {
       id: config?.id ?? Date.now().toString(36),
-      sourceId,
+      destinationId,
       table,
       savedMapping: savedMappingState,
       updateOn: updateOnState,
@@ -193,7 +198,7 @@ export function MappingEditor({
         <div className="flex flex-col gap-4 max-h-[75vh] overflow-y-auto pr-1" aria-busy={loading}>
           <div className="flex gap-3">
             <div className="flex-1">
-              <DataSourceSelect value={sourceId} onChange={setSourceId} />
+              <DataDestinationSelect value={destinationId} onChange={setDestinationId} />
             </div>
 
             <div className="flex-1">
@@ -236,7 +241,10 @@ export function MappingEditor({
                       className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs"
                       title={`${item?.tableColumn || ''} → ${item?.resultColumn || ''}${
                         invalidTable || invalidResult
-                          ? t('migrations.mappingEditor.invalidColumnsHint', ' (есть недоступные колонки)')
+                          ? t(
+                              'migrations.mappingEditor.invalidColumnsHint',
+                              ' (есть недоступные колонки)'
+                            )
                           : ''
                       }`}
                     >
@@ -253,7 +261,10 @@ export function MappingEditor({
                           setSavedMappingState((prev) => prev.filter((_, i) => i !== idx))
                         }
                         className="ml-1 text-muted-foreground hover:text-destructive"
-                        aria-label={t('migrations.mappingEditor.deleteMapping', 'Удалить соответствие')}
+                        aria-label={t(
+                          'migrations.mappingEditor.deleteMapping',
+                          'Удалить соответствие'
+                        )}
                       >
                         <X className="w-3 h-3" />
                       </button>
@@ -310,7 +321,10 @@ export function MappingEditor({
                         type="button"
                         onClick={() => setUpdateOnState((prev) => prev.filter((_, i) => i !== idx))}
                         className="ml-1 text-muted-foreground hover:text-destructive"
-                        aria-label={t('migrations.mappingEditor.deleteCondition', 'Удалить условие')}
+                        aria-label={t(
+                          'migrations.mappingEditor.deleteCondition',
+                          'Удалить условие'
+                        )}
                       >
                         <X className="w-3 h-3" />
                       </button>
@@ -343,14 +357,23 @@ export function MappingEditor({
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{t('migrations.mappingEditor.addMappingTitle', 'Добавить соответствие')}</DialogTitle>
+            <DialogTitle>
+              {t('migrations.mappingEditor.addMappingTitle', 'Добавить соответствие')}
+            </DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             <Field>
-              <FieldLabel>{t('migrations.mappingEditor.tableColumnLabel', 'Колонка таблицы')}</FieldLabel>
+              <FieldLabel>
+                {t('migrations.mappingEditor.tableColumnLabel', 'Колонка таблицы')}
+              </FieldLabel>
               <Select value={newTableColumn} onValueChange={setNewTableColumn}>
                 <SelectTrigger className="h-8">
-                  <SelectValue placeholder={t('migrations.mappingEditor.selectColumnPlaceholder', 'Выберите колонку')} />
+                  <SelectValue
+                    placeholder={t(
+                      'migrations.mappingEditor.selectColumnPlaceholder',
+                      'Выберите колонку'
+                    )}
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {columns.filter(
@@ -373,10 +396,17 @@ export function MappingEditor({
             </Field>
 
             <Field>
-              <FieldLabel>{t('migrations.mappingEditor.resultColumnLabel', 'Колонка результата')}</FieldLabel>
+              <FieldLabel>
+                {t('migrations.mappingEditor.resultColumnLabel', 'Колонка результата')}
+              </FieldLabel>
               <Select value={newResultColumn} onValueChange={setNewResultColumn}>
                 <SelectTrigger className="h-8">
-                  <SelectValue placeholder={t('migrations.mappingEditor.selectColumnPlaceholder', 'Выберите колонку')} />
+                  <SelectValue
+                    placeholder={t(
+                      'migrations.mappingEditor.selectColumnPlaceholder',
+                      'Выберите колонку'
+                    )}
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {Array.isArray(resultColumns) &&
@@ -427,14 +457,23 @@ export function MappingEditor({
       <Dialog open={updateOpen} onOpenChange={setUpdateOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-          <DialogTitle>{t('migrations.mappingEditor.addUpdateConditionTitle', 'Добавить условие обновления')}</DialogTitle>
+            <DialogTitle>
+              {t('migrations.mappingEditor.addUpdateConditionTitle', 'Добавить условие обновления')}
+            </DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             <Field>
-          <FieldLabel>{t('migrations.mappingEditor.tableColumnLabel', 'Колонка таблицы')}</FieldLabel>
+              <FieldLabel>
+                {t('migrations.mappingEditor.tableColumnLabel', 'Колонка таблицы')}
+              </FieldLabel>
               <Select value={newUpdateTableColumn} onValueChange={setNewUpdateTableColumn}>
                 <SelectTrigger className="h-8">
-                <SelectValue placeholder={t('migrations.mappingEditor.selectColumnPlaceholder', 'Выберите колонку')} />
+                  <SelectValue
+                    placeholder={t(
+                      'migrations.mappingEditor.selectColumnPlaceholder',
+                      'Выберите колонку'
+                    )}
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {columns.length > 0 ? (
@@ -445,7 +484,7 @@ export function MappingEditor({
                     ))
                   ) : (
                     <SelectItem value="__no_cols__" disabled>
-                {t('migrations.mappingEditor.noColumns', 'Нет колонок')}
+                      {t('migrations.mappingEditor.noColumns', 'Нет колонок')}
                     </SelectItem>
                   )}
                 </SelectContent>
@@ -453,10 +492,17 @@ export function MappingEditor({
             </Field>
 
             <Field>
-          <FieldLabel>{t('migrations.mappingEditor.aliasColumnLabel', 'Alias колонка')}</FieldLabel>
+              <FieldLabel>
+                {t('migrations.mappingEditor.aliasColumnLabel', 'Alias колонка')}
+              </FieldLabel>
               <Select value={newUpdateAliasColumn} onValueChange={setNewUpdateAliasColumn}>
                 <SelectTrigger className="h-8">
-                <SelectValue placeholder={t('migrations.mappingEditor.selectColumnPlaceholder', 'Выберите колонку')} />
+                  <SelectValue
+                    placeholder={t(
+                      'migrations.mappingEditor.selectColumnPlaceholder',
+                      'Выберите колонку'
+                    )}
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {Array.isArray(resultColumns) && resultColumns.length > 0 ? (
@@ -467,7 +513,7 @@ export function MappingEditor({
                     ))
                   ) : (
                     <SelectItem value="__no_cols__" disabled>
-                {t('migrations.mappingEditor.noColumns', 'Нет колонок')}
+                      {t('migrations.mappingEditor.noColumns', 'Нет колонок')}
                     </SelectItem>
                   )}
                 </SelectContent>
@@ -477,13 +523,18 @@ export function MappingEditor({
             <div className="flex gap-3">
               <div className="flex-1">
                 <Field>
-          <FieldLabel>{t('migrations.mappingEditor.operatorLabel', 'Оператор')}</FieldLabel>
+                  <FieldLabel>{t('migrations.mappingEditor.operatorLabel', 'Оператор')}</FieldLabel>
                   <Select
                     value={newUpdateOperator}
                     onValueChange={(v) => setNewUpdateOperator(v as any)}
                   >
                     <SelectTrigger className="h-8">
-                <SelectValue placeholder={t('migrations.mappingEditor.selectOperatorPlaceholder', 'Выберите оператор')} />
+                      <SelectValue
+                        placeholder={t(
+                          'migrations.mappingEditor.selectOperatorPlaceholder',
+                          'Выберите оператор'
+                        )}
+                      />
                     </SelectTrigger>
                     <SelectContent>
                       {['=', '!=', '<', '<=', '>', '>='].map((op) => (
@@ -498,7 +549,9 @@ export function MappingEditor({
               {updateOnState.length > 0 && (
                 <div className="flex-1">
                   <Field>
-          <FieldLabel>{t('migrations.mappingEditor.condLabel', 'Условие (cond)')}</FieldLabel>
+                    <FieldLabel>
+                      {t('migrations.mappingEditor.condLabel', 'Условие (cond)')}
+                    </FieldLabel>
                     <Select
                       value={newUpdateCond ?? ''}
                       onValueChange={(v) => setNewUpdateCond((v as any) || undefined)}
@@ -538,10 +591,10 @@ export function MappingEditor({
                 }}
                 disabled={!newUpdateTableColumn || !newUpdateAliasColumn || !newUpdateOperator}
               >
-            {t('migrations.home.submit', 'Добавить')}
+                {t('migrations.home.submit', 'Добавить')}
               </Button>
               <Button variant="ghost" onClick={() => setUpdateOpen(false)}>
-            {t('migrations.home.cancel', 'Отмена')}
+                {t('migrations.home.cancel', 'Отмена')}
               </Button>
             </div>
           </div>

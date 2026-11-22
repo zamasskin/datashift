@@ -6,10 +6,11 @@
   },
   "root": {
     "nav": {
-      "sources": "Подключения",
+      "sources": "Источники",
       "datasets": "Датасеты",
       "migrations": "Миграции",
-      "tasks": "Задания"
+      "tasks": "Задания",
+      "destinations": "Приёмники"
     },
     "createMenu": {
       "source": "Подключение",

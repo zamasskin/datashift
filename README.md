@@ -12,9 +12,12 @@ DataShift is a Node.js + React + Vite application for configuring and monitoring
 ## Current Capabilities
 
 - Migrate and monitor data between systems.
+- Separate sources (`/sources`) for reading and destinations (`/destinations`) for writing. Each has its own records, settings and management screen; save mappings reference `destinationId`.
 - Database connectors: MySQL, PostgreSQL, SQLite.
 - Global search across navigation, migrations, sources, and errors.
 - Notifications center with mute and clear-all actions.
+
+When upgrading from shared connections, run `node ace migration:run` before starting the new version. The split migration copies existing connections to destinations with the same IDs and updates saved write mappings. Read configurations retain their source IDs. SQLite files are shared initially; deleting one connection preserves a file still referenced by another connection.
 
 ## Planned Connectors
 

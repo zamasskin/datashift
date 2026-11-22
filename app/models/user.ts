@@ -4,6 +4,7 @@ import { compose } from '@adonisjs/core/helpers'
 import { BaseModel, column, hasMany, belongsTo } from '@adonisjs/lucid/orm'
 import { withAuthFinder } from '@adonisjs/auth/mixins/lucid'
 import DataSource from './data_source.js'
+import DataDestination from './data_destination.js'
 import File from './file.js'
 import type { HasMany, BelongsTo } from '@adonisjs/lucid/types/relations'
 import Migration from './migration.js'
@@ -40,6 +41,9 @@ export default class User extends compose(BaseModel, AuthFinder) {
     foreignKey: 'userId',
   })
   declare dataSources: HasMany<typeof DataSource>
+
+  @hasMany(() => DataDestination, { foreignKey: 'userId' })
+  declare dataDestinations: HasMany<typeof DataDestination>
 
   @hasMany(() => Migration, {
     foreignKey: 'userId',

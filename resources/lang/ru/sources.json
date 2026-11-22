@@ -1,5 +1,5 @@
 {
-  "title": "Подключения",
+  "title": "Источники",
   "filter": {
     "searchPlaceholder": "Поиск...",
     "columnsConfigure": "Настроить столбцы",
@@ -33,12 +33,12 @@
     "nameDescription": "От 3 до 64 символов.",
     "typeLabel": "Тип",
     "typePlaceholder": "Выберите тип подключения",
-    "sourceLabel": "Подключение",
-    "sourcePlaceholder": "Выберите подключение",
-    "createTitle": "Новое подключение",
+    "sourceLabel": "Источник",
+    "sourcePlaceholder": "Выберите источник",
+    "createTitle": "Новый источник",
     "createSubmit": "Создать",
     "cancel": "Отмена",
-    "editTitle": "Редактировать подключение",
+    "editTitle": "Редактировать источник",
     "save": "Сохранить",
     "sqliteFileLabel": "Путь к файлу",
     "sqliteFilePlaceholder": "db.sqlite",

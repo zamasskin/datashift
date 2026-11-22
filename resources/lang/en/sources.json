@@ -34,7 +34,7 @@
     "typeLabel": "Type",
     "typePlaceholder": "Select source type",
     "sourceLabel": "Source",
-    "sourcePlaceholder": "Select source",
+    "sourcePlaceholder": "Select a source",
     "createTitle": "New source",
     "createSubmit": "Create",
     "cancel": "Cancel",

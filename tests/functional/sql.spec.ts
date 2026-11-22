@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import testUtils from '@adonisjs/core/services/test_utils'
 import SqlService from '#services/sql_service'
 import DataSource from '#models/data_source'
+import DataDestination from '#models/data_destination'
 import User from '#models/user'
 import SqlConfigService from '#services/sql_config_service'
 import SqlBuilderConfigService from '#services/sql_builder_config_service'
@@ -15,6 +16,7 @@ import { collect } from '../helpers/datasets.js'
 test.group('SQL database integration', (group) => {
   let dir: string
   let source: DataSource
+  let destination: DataDestination
   const sql = new SqlService()
   group.each.setup(() => testUtils.db().withGlobalTransaction())
   group.each.setup(async () => {
@@ -28,6 +30,12 @@ test.group('SQL database integration', (group) => {
       name: 'test',
       type: 'sqlite',
       config: { file: join(dir, 'source.db') },
+      userId: user.id,
+    })
+    destination = await DataDestination.create({
+      name: 'target',
+      type: source.type,
+      config: source.config,
       userId: user.id,
     })
     await sql.executeSql(
@@ -87,7 +95,7 @@ test.group('SQL database integration', (group) => {
   test('save mapping inserts, exposes ID and updates existing rows', async ({ assert }) => {
     const mapping = {
       id: 'save',
-      sourceId: source.id,
+      destinationId: destination.id,
       table: 'items',
       savedMapping: [
         { tableColumn: 'name', resultColumn: 'label' },
@@ -121,7 +129,7 @@ test.group('SQL database integration', (group) => {
   }) => {
     const mapping = {
       id: 'save',
-      sourceId: source.id,
+      destinationId: destination.id,
       table: 'items',
       savedMapping: [{ tableColumn: 'name', resultColumn: 'name' }],
     }
@@ -134,7 +142,7 @@ test.group('SQL database integration', (group) => {
       () =>
         sql.applySaveMappingToRows(
           {
-            sourceId: source.id,
+            destinationId: destination.id,
             table: 'missing',
             savedMapping: [{ tableColumn: 'name', resultColumn: 'name' }],
           },

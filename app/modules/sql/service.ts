@@ -1,7 +1,7 @@
 import path from 'node:path'
 import app from '@adonisjs/core/services/app'
 import { ArrayColumnsResult, FetchConfigResult, ParamsResult } from '#interfaces/fetchсonfigs'
-import DataSource from '#models/data_source'
+import DataDestination from '#models/data_destination'
 
 export type PlaceholderResult = {
   sql: string
@@ -324,7 +324,7 @@ export default class SqlService {
    */
   async applySaveMappingToRows(mapping: any, rows: Record<string, any>[]): Promise<number> {
     if (!mapping || typeof mapping !== 'object') return 0
-    const sourceId = Number(mapping.sourceId)
+    const destinationId = Number(mapping.destinationId)
     const table = String(mapping.table || '')
     const savedMapping: Array<{ tableColumn: string; resultColumn: string }> = Array.isArray(
       mapping.savedMapping
@@ -338,11 +338,11 @@ export default class SqlService {
       cond?: 'and' | 'or'
     }> = Array.isArray(mapping.updateOn) ? mapping.updateOn : []
 
-    if (!sourceId || !table || savedMapping.length === 0) return 0
+    if (!destinationId || !table || savedMapping.length === 0) return 0
 
-    const ds = await DataSource.find(sourceId)
+    const ds = await DataDestination.find(destinationId)
     if (!ds) {
-      throw new Error(`DataSource not found: ${sourceId}`)
+      throw new Error(`DataDestination not found: ${destinationId}`)
     }
 
     const type = String(ds.type)

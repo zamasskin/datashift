@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { rejects } from 'node:assert/strict'
 import testUtils from '@adonisjs/core/services/test_utils'
-import DataSource from '#models/data_source'
+import DataDestination from '#models/data_destination'
 import SqlService from '#services/sql_service'
 
 /** Driver contracts: no network, assert emitted SQL, values and cleanup. */
@@ -83,13 +83,13 @@ test.group('External SQL driver contracts', (group) => {
       assert.equal(calls.at(-1)!.method, type === 'clickhouse' ? 'close' : 'end')
     })
     test(`${type} save failure closes connection`, async ({ assert }) => {
-      const source = await DataSource.create({ name: 'Driver', type, config })
+      const source = await DataDestination.create({ name: 'Driver', type, config })
       const { service, calls } = fixture(type, undefined, true)
       await rejects(
         () =>
           service.applySaveMappingToRows(
             {
-              sourceId: source.id,
+              destinationId: source.id,
               table: 'items',
               savedMapping: [{ tableColumn: 'name', resultColumn: 'name' }],
             },
@@ -101,14 +101,14 @@ test.group('External SQL driver contracts', (group) => {
     })
   }
   test('MySQL mapping updates before inserting and adds generated ID', async ({ assert }) => {
-    const source = await DataSource.create({ name: 'Driver', type: 'mysql', config })
+    const source = await DataDestination.create({ name: 'Driver', type: 'mysql', config })
     const { service, calls } = fixture('mysql')
     const row: Record<string, any> = { key: 1, name: "O'Reilly" }
     assert.equal(
       await service.applySaveMappingToRows(
         {
           id: 'saved',
-          sourceId: source.id,
+          destinationId: source.id,
           table: 'items',
           savedMapping: [{ tableColumn: 'name', resultColumn: 'name' }],
           updateOn: [{ tableColumn: 'id', aliasColumn: 'key', operator: '=' }],
@@ -127,12 +127,12 @@ test.group('External SQL driver contracts', (group) => {
     assert.equal(row['saved.ID'], 42)
   })
   test('PostgreSQL mapping numbers SET and WHERE bindings in one sequence', async ({ assert }) => {
-    const source = await DataSource.create({ name: 'Driver', type: 'postgres', config })
+    const source = await DataDestination.create({ name: 'Driver', type: 'postgres', config })
     const { service, calls } = fixture('postgres')
     await service.applySaveMappingToRows(
       {
         id: 'saved',
-        sourceId: source.id,
+        destinationId: source.id,
         table: 'items',
         savedMapping: [{ tableColumn: 'name', resultColumn: 'name' }],
         updateOn: [{ tableColumn: 'id', aliasColumn: 'key', operator: '=' }],
@@ -178,11 +178,11 @@ test.group('External SQL driver contracts', (group) => {
     )
   })
   test('ClickHouse bulk lookup updates matches and batches new rows', async ({ assert }) => {
-    const source = await DataSource.create({ name: 'Driver', type: 'clickhouse', config })
+    const source = await DataDestination.create({ name: 'Driver', type: 'clickhouse', config })
     const { service, calls } = fixture('clickhouse')
     const saved = await service.applySaveMappingToRows(
       {
-        sourceId: source.id,
+        destinationId: source.id,
         table: 'items',
         savedMapping: [{ tableColumn: 'name', resultColumn: 'label' }],
         updateOn: [{ tableColumn: 'id', aliasColumn: 'key', operator: '=' }],
@@ -200,11 +200,11 @@ test.group('External SQL driver contracts', (group) => {
     assert.deepEqual(calls.find((c) => c.method === 'insert')!.args[0].values, [{ name: 'New' }])
   })
   test('ClickHouse fallback checks complex conditions before update', async ({ assert }) => {
-    const source = await DataSource.create({ name: 'Driver', type: 'clickhouse', config })
+    const source = await DataDestination.create({ name: 'Driver', type: 'clickhouse', config })
     const { service, calls } = fixture('clickhouse', { json: async () => [{ cnt: 1 }] })
     const saved = await service.applySaveMappingToRows(
       {
-        sourceId: source.id,
+        destinationId: source.id,
         table: 'items',
         savedMapping: [{ tableColumn: 'name', resultColumn: 'label' }],
         updateOn: [{ tableColumn: 'id', aliasColumn: 'key', operator: '>' }],
@@ -223,13 +223,13 @@ test.group('External SQL driver contracts', (group) => {
     assert.isUndefined(calls.find((c) => c.method === 'insert'))
   })
   test('ClickHouse fallback splits inserts into bounded batches', async ({ assert }) => {
-    const source = await DataSource.create({ name: 'Driver', type: 'clickhouse', config })
+    const source = await DataDestination.create({ name: 'Driver', type: 'clickhouse', config })
     const { service, calls } = fixture('clickhouse')
     const rows = Array.from({ length: 10001 }, (_, id) => ({ id }))
     assert.equal(
       await service.applySaveMappingToRows(
         {
-          sourceId: source.id,
+          destinationId: source.id,
           table: 'items',
           savedMapping: [{ tableColumn: 'id', resultColumn: 'id' }],
         },
@@ -245,14 +245,14 @@ test.group('External SQL driver contracts', (group) => {
   test('save rejects missing and unsupported sources', async () => {
     const { service } = fixture('mysql')
     const mapping = {
-      sourceId: -1,
+      destinationId: -1,
       table: 'items',
       savedMapping: [{ tableColumn: 'id', resultColumn: 'id' }],
     }
-    await rejects(() => service.applySaveMappingToRows(mapping, []), /DataSource not found/)
-    const source = await DataSource.create({ name: 'Driver', type: 'unknown', config: {} })
+    await rejects(() => service.applySaveMappingToRows(mapping, []), /DataDestination not found/)
+    const source = await DataDestination.create({ name: 'Driver', type: 'unknown', config: {} })
     await rejects(
-      () => service.applySaveMappingToRows({ ...mapping, sourceId: source.id }, []),
+      () => service.applySaveMappingToRows({ ...mapping, destinationId: source.id }, []),
       /Тип источника не поддерживается/
     )
   })
