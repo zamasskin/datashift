@@ -50,6 +50,25 @@ When upgrading from shared connections, run `node ace migration:run` before star
 
 ## Scripts
 
+### SQLite migration demo
+
+After creating an admin, seed a source with five products, an empty destination, and a ready-to-run migration:
+
+```sh
+npm run demo:sqlite
+# Run the transfer and compare all rows immediately:
+npm run demo:sqlite -- --verify
+```
+
+The command prints the migration URL and file paths. Repeated runs update rows by `id`; reseeding preserves existing rows and migration settings. The files are stored under `data/sqlite-demo/user-<id>/`. To run it in Docker:
+
+```sh
+sh scripts/docker.sh
+sh scripts/docker.sh exec adonis_app node ace demo:sqlite --verify
+```
+
+The application database remains MySQL in Docker. To verify the schema migration and SQLite-to-SQLite data transfer without MySQL, run `npm run test:migrations:sqlite`. These tests use an in-memory application database and temporary SQLite connector files.
+
 - `npm run dev` — Start development server with HMR (`node ace serve --hmr`).
 - `npm run build` — Build server and frontend (`node ace build`).
 - `npm start` — Run the built server (`node bin/server.js`).
@@ -161,22 +180,21 @@ The migration editor and runner use explicit module registries. Dataset implemen
 
 To add a dataset step, define its saved configuration type, implement `DatasetModule.execute`, register it in both registries, and add its card and editor. To add a sink, implement `SinkModule.write` and register it in the server registry. The existing migration JSON format and type IDs remain the compatibility boundary. Old import paths in `app/services/` and `inertia/components/migrations/` re-export the moved implementations.
 
-
 ## Tests
 
 Use Node.js 22 and install dependencies with `npm ci` so the installed AdonisJS
 versions match the lockfile. Configure the required variables from `.env.example`.
 CI supplies these variables directly.
 
-| Command | Checks |
-| --- | --- |
-| `npm test` | Unit tests and application integration tests |
-| `npm run test:unit` | Transformations, parameters, SQL parsing, stores and SSE |
-| `npm run test:functional` | HTTP, database operations, migration runner, scheduler and CLI |
-| `npm run test:coverage` | Tests with HTML, LCOV and JSON reports in `coverage/` |
-| `npm run test:scripts` | Docker helper scripts |
-| `npm run e2e` | Browser login, access control and authenticated page navigation |
-| `npm run test:all` | Coverage, scripts and browser tests |
+| Command                   | Checks                                                          |
+| ------------------------- | --------------------------------------------------------------- |
+| `npm test`                | Unit tests and application integration tests                    |
+| `npm run test:unit`       | Transformations, parameters, SQL parsing, stores and SSE        |
+| `npm run test:functional` | HTTP, database operations, migration runner, scheduler and CLI  |
+| `npm run test:coverage`   | Tests with HTML, LCOV and JSON reports in `coverage/`           |
+| `npm run test:scripts`    | Docker helper scripts                                           |
+| `npm run e2e`             | Browser login, access control and authenticated page navigation |
+| `npm run test:all`        | Coverage, scripts and browser tests                             |
 
 Application tests always use an in-memory SQLite database, run the real schema
 migrations, and roll back database changes after each integration test. SQL fixture

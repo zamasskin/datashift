@@ -11,6 +11,8 @@
     "test": "node ace test",
     "test:unit": "node ace test unit",
     "test:functional": "node ace test functional",
+    "test:migrations:sqlite": "node ace test functional --files=destinations.spec.ts --files=sqlite_demo.spec.ts",
+    "demo:sqlite": "node ace demo:sqlite",
     "test:scripts": "node --test scripts/docker.test.cjs",
     "test:coverage": "c8 npm test",
     "test:all": "npm run test:coverage && npm run test:scripts && npm run e2e",
