@@ -2,15 +2,8 @@ import type Migration from '#models/migration'
 import { Head, router, usePage } from '@inertiajs/react'
 import { ArrowDownUp, CircleStop, Play, Plus, Save, Settings, Trash } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { MergeCard } from '~/components/migrations/cards/merge-card'
-import { ModificationCard } from '~/components/migrations/cards/modification-card'
-import { SqlBuilderCard } from '~/components/migrations/cards/sql-builder-card'
-import { SqlCard } from '~/components/migrations/cards/sql-card'
 import { CronExpressionEditor } from '~/components/migrations/cron-expression-editor'
 import { ParamsEditor as MigrationParamsEditor } from '~/components/migrations/params-editor'
-import { MergeDataset } from '~/components/migrations/datasets/merge-dataset'
-import { SqlBuilderDataset } from '~/components/migrations/datasets/sql-builder-dataset'
-import { SqlDataset } from '~/components/migrations/datasets/sql-dataset'
 import { RootLayout } from '~/components/root-layout'
 import { Button } from '~/components/ui/button'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '~/components/ui/card'
@@ -19,7 +12,6 @@ import { ItemGroup, Item, ItemContent } from '~/components/ui/item'
 import { Label } from '~/components/ui/label'
 import { Switch } from '~/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs'
-import { ModificationDataset } from '~/components/migrations/datasets/modification-dataset'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,6 +29,7 @@ import { Spinner } from '~/components/ui/spinner'
 import { DashboardAreaChart } from '~/components/charts/area-chart'
 import { toast } from 'sonner'
 import { useI18n } from '~/hooks/useI18nLocal'
+import { datasetModules, getDatasetModuleUi } from '~/modules/registry'
 
 const MigrationEdit = ({ migration }: { migration: Migration }) => {
   const { props } = usePage<{ csrfToken?: string; pageTitle?: string }>()
@@ -358,54 +351,19 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
                   <div className="flex w-full flex-col gap-6">
                     <ItemGroup className="gap-2">
                       {fetchConfigs.map((conf) => (
-                        <div key={conf?.id}>
-                          {conf?.type == 'sql' && (
-                            <SqlCard
-                              suggestions={suggestionsById[conf.id]}
-                              isLoading={isLoading}
-                              config={conf}
-                              onRemove={handleRemove}
-                              onUpdate={handleSave}
-                              page={previewPages[conf.id] || 1}
-                              onChangePage={(page) => {
-                                setPreviewPages((old) => ({ ...old, [conf.id]: page }))
-                                // Обновляем предпросмотр после смены страницы
-                                loadData()
-                              }}
-                            />
-                          )}
-                          {conf?.type == 'sql_builder' && (
-                            <SqlBuilderCard
-                              suggestions={suggestionsById[conf.id]}
-                              isLoading={isLoading}
-                              config={conf}
-                              onRemove={handleRemove}
-                              onSave={handleSave}
-                              page={previewPages[conf.id] || 1}
-                              onChangePage={(page) => {
-                                setPreviewPages((old) => ({ ...old, [conf.id]: page }))
-                                loadData()
-                              }}
-                            />
-                          )}
-                          {conf?.type == 'merge' && (
-                            <MergeCard
-                              suggestions={suggestionsById[conf.id]}
-                              config={conf}
-                              isLoading={isLoading}
-                              onRemove={handleRemove}
-                              onSave={handleSave}
-                            />
-                          )}
-                          {conf?.type == 'modification' && (
-                            <ModificationCard
-                              config={conf}
-                              isLoading={isLoading}
-                              onRemove={handleRemove}
-                              onSave={handleSave}
-                              suggestions={suggestionsById[conf.id]}
-                            />
-                          )}
+                        <div key={conf.id}>
+                          {getDatasetModuleUi(conf.type)?.renderCard({
+                            config: conf,
+                            suggestions: suggestionsById[conf.id],
+                            isLoading,
+                            page: previewPages[conf.id] || 1,
+                            onChangePage: (page) => {
+                              setPreviewPages((old) => ({ ...old, [conf.id]: page }))
+                              loadData()
+                            },
+                            onRemove: handleRemove,
+                            onSave: handleSave,
+                          })}
                         </div>
                       ))}
                     </ItemGroup>
@@ -419,50 +377,27 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent className="w-56" align="start">
-                          <DropdownMenuItem onClick={() => setNewDatasetOpen('sql')}>
-                            {t('migrations.edit.datasetMenu.sql', 'SQL запрос')}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => setNewDatasetOpen('sql_builder')}>
-                            {t('migrations.edit.datasetMenu.sqlBuilder', 'Редактор запроса')}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => setNewDatasetOpen('merge')}>
-                            {t('migrations.edit.datasetMenu.merge', 'Объединение')}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => setNewDatasetOpen('modification')}>
-                            {t('migrations.edit.datasetMenu.modification', 'Модификация')}
-                          </DropdownMenuItem>
+                          {datasetModules.map((module) => (
+                            <DropdownMenuItem
+                              key={module.type}
+                              onClick={() => setNewDatasetOpen(module.type)}
+                            >
+                              {t(module.labelKey, module.label)}
+                            </DropdownMenuItem>
+                          ))}
                         </DropdownMenuContent>
                       </DropdownMenu>
-                      <SqlDataset
-                        open={newDatasetOpen == 'sql'}
-                        suggestions={meta?.suggestions || {}}
-                        onOpenChange={(val) => setNewDatasetOpen(val ? 'sql' : '')}
-                        onSave={(config) => setFetchConfigs([...fetchConfigs, config])}
-                        isLoading={isLoading}
-                      />
-
-                      <SqlBuilderDataset
-                        open={newDatasetOpen == 'sql_builder'}
-                        onOpenChange={(val) => setNewDatasetOpen(val ? 'sql_builder' : '')}
-                        isLoading={isLoading}
-                        suggestions={meta?.suggestions || {}}
-                        onSave={(config) => setFetchConfigs([...fetchConfigs, config])}
-                      />
-
-                      <MergeDataset
-                        open={newDatasetOpen == 'merge'}
-                        suggestions={meta?.suggestions || {}}
-                        onOpenChange={(val) => setNewDatasetOpen(val ? 'merge' : '')}
-                        isLoading={isLoading}
-                        onSave={(config) => setFetchConfigs([...fetchConfigs, config])}
-                      />
-
-                      <ModificationDataset
-                        open={newDatasetOpen == 'modification'}
-                        onOpenChange={(val) => setNewDatasetOpen(val ? 'modification' : '')}
-                        suggestions={meta?.suggestions || {}}
-                        onSave={(config) => setFetchConfigs([...fetchConfigs, config])}
-                      />
+                      {datasetModules.map((module) => (
+                        <div key={module.type}>
+                          {module.renderEditor({
+                            open: newDatasetOpen === module.type,
+                            suggestions: meta?.suggestions || {},
+                            isLoading,
+                            onOpenChange: (open) => setNewDatasetOpen(open ? module.type : ''),
+                            onSave: (config) => setFetchConfigs((old) => [...old, config]),
+                          })}
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </CardContent>

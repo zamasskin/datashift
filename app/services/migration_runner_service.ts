@@ -3,7 +3,7 @@ import MigrationRun from '#models/migration_run'
 import Migration from '#models/migration'
 import { ParamsService } from '#services/params_service'
 import FetchConfigService from '#services/fetchсonfigs'
-import SqlService from '#services/sql_service'
+import { getSinkModule } from '../modules/registry.js'
 import type { FetchConfig, FetchConfigResult } from '#interfaces/fetchсonfigs'
 import type { SaveMapping } from '#interfaces/save_mapping'
 import type { Param } from '#interfaces/params'
@@ -84,7 +84,6 @@ export default class MigrationRunnerService {
       const limitRun = Number(app.config.get('datashift.limitRun')) || undefined
       const paramsService = new ParamsService()
       const fetchConfigService = new FetchConfigService(limitRun)
-      const sqlService = new SqlService()
 
       const paramsSource = paramsService.getSource(params)
       const initialResults: FetchConfigResult[] = [{ dataType: 'params', data: paramsSource }]
@@ -113,7 +112,7 @@ export default class MigrationRunnerService {
           if (migrationRun.status !== 'running') {
             return { ok: false, cancelled: true, summary: saveSummary }
           }
-          const count = await sqlService.applySaveMappingToRows(mapping, rows)
+          const count = await getSinkModule('sql').write(mapping, rows)
           if (mapping && mapping.id) {
             saveSummary[mapping.id] = (saveSummary[mapping.id] || 0) + count
           }

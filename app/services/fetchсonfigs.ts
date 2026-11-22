@@ -1,21 +1,8 @@
-import SqlConfigService from '#services/sql_config_service'
-import SqlBuilderConfigService from '#services/sql_builder_config_service'
-import MergeConfigService from '#services/merge_config_service'
-import ModificationConfigService from '#services/modification_config_service'
+import { getDatasetModule } from '../modules/registry.js'
 import { FetchConfig, FetchConfigMeta, FetchConfigResult } from '#interfaces/fetchсonfigs'
 
 export default class FetchConfigService {
-  private sqlConfig: SqlConfigService
-  private sqlBuilderConfig: SqlBuilderConfigService
-  private mergeConfig: MergeConfigService
-  private modificationConfig: ModificationConfigService
-
-  constructor(limit = 100) {
-    this.sqlConfig = new SqlConfigService(limit)
-    this.sqlBuilderConfig = new SqlBuilderConfigService(limit)
-    this.mergeConfig = new MergeConfigService()
-    this.modificationConfig = new ModificationConfigService()
-  }
+  constructor(private readonly limit = 100) {}
 
   async *execute(
     configList: FetchConfig[],
@@ -45,18 +32,7 @@ export default class FetchConfigService {
     config: FetchConfig,
     lastData: FetchConfigResult[]
   ): AsyncGenerator<FetchConfigResult> {
-    switch (config.type) {
-      case 'sql':
-        return this.sqlConfig.execute(config as any, lastData)
-      case 'sql_builder':
-        return this.sqlBuilderConfig.execute(config as any, lastData)
-      case 'merge':
-        return this.mergeConfig.execute(config as any, lastData)
-      case 'modification':
-        return this.modificationConfig.execute(config as any, lastData)
-      default:
-        throw new Error(`Unsupported fetch config type: ${(config as FetchConfig).type}`)
-    }
+    return getDatasetModule(config.type).execute(config, lastData, this.limit)
   }
 
   private parseMeta(resultList: FetchConfigResult[]): FetchConfigMeta {

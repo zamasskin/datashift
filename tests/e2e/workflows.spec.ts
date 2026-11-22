@@ -27,3 +27,21 @@ test('login opens dashboard and protected pages', async ({ page }) => {
     await expect(page.locator('main')).toBeVisible()
   }
 })
+
+test('module editors open from the migration menu', async ({ page }) => {
+  await page.goto('/login')
+  await page.getByLabel('Email').fill('browser@example.test')
+  await page.getByLabel('Пароль', { exact: true }).fill('browser-password')
+  await page.getByRole('button', { name: 'Авторизоваться' }).click()
+  await expect(page).toHaveURL('http://127.0.0.1:3334/')
+  await page.goto('/migrations')
+  await page.getByRole('button', { name: 'Добавить миграцию' }).click()
+  await page.getByLabel('Имя миграции').fill('Module editor check')
+  await page.getByRole('button', { name: 'Добавить', exact: true }).click()
+  await expect(page).toHaveURL(/\/migrations\/\d+$/)
+  await page.getByRole('button', { name: 'Добавить датасет' }).click()
+  await expect(page.getByRole('menuitem', { name: 'SQL запрос' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Объединение' })).toBeVisible()
+  await page.getByRole('menuitem', { name: 'SQL запрос' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+})

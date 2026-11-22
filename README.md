@@ -152,6 +152,12 @@ MySQL is available only on the internal Compose network. If startup fails, inspe
 - `start/` — Server boot files and route registration.
 - `database/` — Migrations/seeders (if used).
 
+### Built-in modules
+
+The migration editor and runner use explicit module registries. Dataset implementations live in `app/modules/<type>/server.ts`; their cards and editors live in `inertia/modules/<type>/`. `app/modules/registry.ts` selects execution modules by saved `type`, while `inertia/modules/registry.tsx` supplies the matching UI. SQL writing is a sink module in `app/modules/sql/sink.ts`. Database connection forms and their UI registry live in `inertia/modules/connections/`.
+
+To add a dataset step, define its saved configuration type, implement `DatasetModule.execute`, register it in both registries, and add its card and editor. To add a sink, implement `SinkModule.write` and register it in the server registry. The existing migration JSON format and type IDs remain the compatibility boundary. Old import paths in `app/services/` and `inertia/components/migrations/` re-export the moved implementations.
+
 
 ## Tests
 
