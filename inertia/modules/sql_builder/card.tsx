@@ -153,7 +153,7 @@ export function SqlBuilderCard({
     <div className="relative">
       <Item
         variant="outline"
-        className={`relative rounded-md bg-card shadow-sm transition hover:shadow-md ${isLoading ? 'opacity-50 pointer-events-none' : ''}`}
+        className="relative rounded-md bg-card shadow-sm transition hover:shadow-md"
       >
         <ItemMedia>
           <img
@@ -262,10 +262,11 @@ export function SqlBuilderCard({
             >
               <Button
                 aria-label={`${t('datasets.sql-builder.card.settingsBtnName', 'Настройки')}`}
-                size="icon"
+                size="sm"
                 variant="outline"
               >
                 <Settings className="h-4 w-4" />
+                {t('migrations.editor.settings', 'Настроить')}
               </Button>
             </SqlBuilderDataset>
           </div>

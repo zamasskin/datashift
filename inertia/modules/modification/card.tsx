@@ -145,11 +145,12 @@ export function ModificationCard({
             onSave={onSave}
           >
             <Button
-              size="icon"
+              size="sm"
               variant="outline"
               aria-label={String(t('datasets.modification.card.settingsBtnName', 'Настройки'))}
             >
               <Settings />
+              {t('migrations.editor.settings', 'Настроить')}
             </Button>
           </ModificationDataset>
         </div>

@@ -2,15 +2,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { DataSourceSelect } from '~/components/datasource/data-source-select'
 import { Button } from '~/components/ui/button'
 import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '~/components/ui/dialog'
+  EditorDrawer,
+  EditorDrawerClose,
+  EditorDrawerContent,
+  EditorDrawerBody,
+  EditorDrawerDescription,
+  EditorDrawerFooter,
+  EditorDrawerHeader,
+  EditorDrawerTitle,
+  EditorDrawerTrigger,
+} from '~/components/migrations/editor-drawer'
 import { SqlEditor } from '~/components/migrations/sql-editor'
 import { Spinner } from '~/components/ui/spinner'
 import { usePage } from '@inertiajs/react'
@@ -26,6 +27,7 @@ export type SqlEditorProps = {
   saveBtnName?: string
   onSave?: (config: SqlConfig) => void
   onOpenChange?: (open: boolean) => void
+  onCloseAutoFocus?: (event: Event) => void
   open?: boolean
 }
 
@@ -97,41 +99,47 @@ export function SqlDataset(props: SqlEditorProps) {
   }
 
   return (
-    <Dialog open={props.open || open} onOpenChange={props.onOpenChange || setOpen}>
-      <DialogTrigger asChild>{props.children}</DialogTrigger>
-      <DialogContent className="max-w-[92vw] sm:max-w-md md:max-w-lg lg:max-w-xl xl:max-w-2xl max-h-[75vh] overflow-y-auto p-4">
-        <DialogHeader>
-          <DialogTitle>{String(t('datasets.sql.name', 'Sql запрос'))}</DialogTitle>
-          <DialogDescription></DialogDescription>
-        </DialogHeader>
+    <EditorDrawer open={props.open ?? open} onOpenChange={props.onOpenChange || setOpen}>
+      {props.children && <EditorDrawerTrigger asChild>{props.children}</EditorDrawerTrigger>}
+      <EditorDrawerContent onCloseAutoFocus={props.onCloseAutoFocus}>
+        <EditorDrawerHeader>
+          <EditorDrawerTitle>{String(t('datasets.sql.name', 'Sql запрос'))}</EditorDrawerTitle>
+          <EditorDrawerDescription>
+            {t(
+              'migrations.editor.description',
+              'Настройте инструмент и примените изменения. Затем сохраните миграцию.'
+            )}
+          </EditorDrawerDescription>
+        </EditorDrawerHeader>
+        <EditorDrawerBody>
+          <DataSourceSelect value={sourceId} onChange={setSourceId} />
 
-        <DataSourceSelect value={sourceId} onChange={setSourceId} />
+          <div className="relative">
+            <SqlEditor
+              value={query}
+              onChange={setQuery}
+              tables={tables}
+              suggestions={props.suggestions}
+            />
 
-        <div className="relative">
-          <SqlEditor
-            value={query}
-            onChange={setQuery}
-            tables={tables}
-            suggestions={props.suggestions}
-          />
+            {isShowLoading && (
+              <div className="absolute bottom-4 right-2">
+                <Spinner className="text-muted-foreground" />
+              </div>
+            )}
+          </div>
+        </EditorDrawerBody>
 
-          {isShowLoading && (
-            <div className="absolute bottom-4 right-2">
-              <Spinner className="text-muted-foreground" />
-            </div>
-          )}
-        </div>
-
-        <DialogFooter>
-          <DialogClose asChild>
+        <EditorDrawerFooter>
+          <EditorDrawerClose asChild>
             <Button variant="outline">{String(t('datasets.sql.closeBtnName', 'Закрыть'))}</Button>
-          </DialogClose>
+          </EditorDrawerClose>
           <Button type="submit" onClick={handleSave}>
             {props.saveBtnName || String(t('datasets.sql.saveBtnName', 'Добавить'))}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </EditorDrawerFooter>
+      </EditorDrawerContent>
+    </EditorDrawer>
   )
 }
 

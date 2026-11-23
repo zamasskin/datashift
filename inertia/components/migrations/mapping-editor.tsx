@@ -12,7 +12,17 @@ import { saveStrategies, type SaveMapping, type SaveStrategy } from '#interfaces
 import { DataDestinationSelect } from '../datasource/data-destination-select'
 import { usePage } from '@inertiajs/react'
 import { TableSelect } from './table-select'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog'
+import {
+  EditorDrawer,
+  EditorDrawerContent,
+  EditorDrawerHeader,
+  EditorDrawerTitle,
+  EditorDrawerDescription,
+  EditorDrawerTrigger,
+  EditorDrawerBody,
+  EditorDrawerFooter,
+} from './editor-drawer'
 import { X, Loader2 } from 'lucide-react'
 import _ from 'lodash'
 import { useI18n } from '~/hooks/useI18nLocal'
@@ -216,14 +226,22 @@ export function MappingEditor({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="w-[95vw] sm:max-w-xl md:max-w-3xl lg:max-w-4xl xl:max-w-5xl max-h-[95vh] overflow-hidden">
-        <DialogHeader>
-          <DialogTitle>{t('migrations.mappingEditor.title', 'Создание соответствия')}</DialogTitle>
-        </DialogHeader>
-        <div className="flex flex-col gap-4 max-h-[75vh] overflow-y-auto pr-1" aria-busy={loading}>
-          <div className="flex gap-3">
+    <EditorDrawer open={open} onOpenChange={setOpen}>
+      <EditorDrawerTrigger asChild>{children}</EditorDrawerTrigger>
+      <EditorDrawerContent>
+        <EditorDrawerHeader>
+          <EditorDrawerTitle>
+            {t('migrations.mappingEditor.title', 'Создание соответствия')}
+          </EditorDrawerTitle>
+          <EditorDrawerDescription>
+            {t(
+              'migrations.editor.description',
+              'Настройте инструмент и примените изменения. Затем сохраните миграцию.'
+            )}
+          </EditorDrawerDescription>
+        </EditorDrawerHeader>
+        <EditorDrawerBody aria-busy={loading}>
+          <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex-1">
               <DataDestinationSelect value={destinationId} onChange={setDestinationId} />
             </div>
@@ -434,23 +452,23 @@ export function MappingEditor({
           )}
 
           {errorMsg && <div className="text-sm text-destructive">{errorMsg}</div>}
-          <div className="flex items-center gap-2">
-            <Button type="button" onClick={handleSave}>
-              {saveBtnName ?? t('migrations.mappingEditor.saveBtnName', 'Добавить')}
-            </Button>
-            <Button type="button" variant="ghost" onClick={handleCancel}>
-              {t('migrations.home.cancel', 'Отмена')}
-            </Button>
+        </EditorDrawerBody>
+        <EditorDrawerFooter>
+          <Button type="button" onClick={handleSave}>
+            {saveBtnName ?? t('migrations.mappingEditor.saveBtnName', 'Добавить')}
+          </Button>
+          <Button type="button" variant="ghost" onClick={handleCancel}>
+            {t('migrations.home.cancel', 'Отмена')}
+          </Button>
 
-            {loading && (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                {t('migrations.mappingEditor.loading', 'Загрузка данных...')}
-              </div>
-            )}
-          </div>
-        </div>
-      </DialogContent>
+          {loading && (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              {t('migrations.mappingEditor.loading', 'Загрузка данных...')}
+            </div>
+          )}
+        </EditorDrawerFooter>
+      </EditorDrawerContent>
 
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent className="sm:max-w-md">
@@ -698,6 +716,6 @@ export function MappingEditor({
           </div>
         </DialogContent>
       </Dialog>
-    </Dialog>
+    </EditorDrawer>
   )
 }

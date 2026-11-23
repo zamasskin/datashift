@@ -103,11 +103,12 @@ export function MergeCard({ config, isLoading, suggestions, onRemove, onSave }: 
             onSave={onSave}
           >
             <Button
-              size="icon"
+              size="sm"
               variant="outline"
               aria-label={String(t('datasets.merge.card.settingsBtnName', 'Настройки'))}
             >
               <Settings />
+              {t('migrations.editor.settings', 'Настроить')}
             </Button>
           </MergeDataset>
         </div>

@@ -5,15 +5,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { DataSourceSelect } from '~/components/datasource/data-source-select'
 import { Button } from '~/components/ui/button'
 import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '~/components/ui/dialog'
+  EditorDrawer,
+  EditorDrawerClose,
+  EditorDrawerContent,
+  EditorDrawerBody,
+  EditorDrawerDescription,
+  EditorDrawerFooter,
+  EditorDrawerHeader,
+  EditorDrawerTitle,
+  EditorDrawerTrigger,
+} from '~/components/migrations/editor-drawer'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '~/components/ui/card'
 import {
   WhereData,
@@ -42,6 +43,7 @@ export type SqlBuilderProps = {
   isLoading?: boolean
   onSave?: (config: SqlBuilderConfig) => void
   onOpenChange?: (open: boolean) => void
+  onCloseAutoFocus?: (event: Event) => void
   open?: boolean
 }
 
@@ -200,177 +202,188 @@ export function SqlBuilderDataset({ config, ...props }: SqlBuilderProps) {
   }
 
   return (
-    <Dialog open={props.open || open} onOpenChange={props.onOpenChange || setOpen}>
-      <DialogTrigger asChild>{props.children}</DialogTrigger>
-      <DialogContent className="w-[95vw] sm:max-w-xl md:max-w-2xl lg:max-w-3xl xl:max-w-4xl max-h-[85vh] overflow-hidden p-4">
-        <DialogHeader>
-          <DialogTitle>{`${t('datasets.sql-builder.name', 'Редактор запроса')}`}</DialogTitle>
-          <DialogDescription></DialogDescription>
-        </DialogHeader>
-        <DataSourceSelect value={sourceId} onChange={setSourceId} />
-        {tables.length > 0 && (
-          <div className="grid md:grid-cols-2 gap-2">
-            <Field>
-              <FieldLabel>{`${t('datasets.sql-builder.tableLabel', 'Таблица')}`}</FieldLabel>
-              <FieldContent className="w-full">
-                <TableSelect tables={tables} selectedTable={table} onSelectTable={setTable} />
-              </FieldContent>
-            </Field>
-
-            <Field>
-              <FieldLabel>{`${t('datasets.sql-builder.aliasLabel', 'Алиас')}`}</FieldLabel>
-              <Input value={alias} onChange={(ev) => setAlias(ev.target.value)} />
-            </Field>
-          </div>
-        )}
-
-        {tables.length == 0 && (
-          <div>
-            {String(
-              t(
-                'datasets.sql-builder.noTablesFound',
-                'Для выбранных подключений таблицы не найдены.'
-              )
+    <EditorDrawer open={props.open ?? open} onOpenChange={props.onOpenChange || setOpen}>
+      {props.children && <EditorDrawerTrigger asChild>{props.children}</EditorDrawerTrigger>}
+      <EditorDrawerContent onCloseAutoFocus={props.onCloseAutoFocus}>
+        <EditorDrawerHeader>
+          <EditorDrawerTitle>{`${t('datasets.sql-builder.name', 'Редактор запроса')}`}</EditorDrawerTitle>
+          <EditorDrawerDescription>
+            {t(
+              'migrations.editor.description',
+              'Настройте инструмент и примените изменения. Затем сохраните миграцию.'
             )}
-          </div>
-        )}
+          </EditorDrawerDescription>
+        </EditorDrawerHeader>
+        <EditorDrawerBody>
+          <DataSourceSelect value={sourceId} onChange={setSourceId} />
+          {tables.length > 0 && (
+            <div className="grid md:grid-cols-2 gap-2">
+              <Field>
+                <FieldLabel>{`${t('datasets.sql-builder.tableLabel', 'Таблица')}`}</FieldLabel>
+                <FieldContent className="w-full">
+                  <TableSelect tables={tables} selectedTable={table} onSelectTable={setTable} />
+                </FieldContent>
+              </Field>
 
-        <div className="mt-4 max-h-[68vh] overflow-y-auto pr-1">
-          <Tabs defaultValue="selects">
-            <TabsList>
-              <TabsTrigger value="selects">
-                {`${t('datasets.sql-builder.tabs.selects', 'select')}`}
-              </TabsTrigger>
-              <TabsTrigger value="order">
-                {`${t('datasets.sql-builder.tabs.order', 'order')}`}
-              </TabsTrigger>
-              <TabsTrigger value="joins">{`${t('datasets.sql-builder.tabs.joins', 'joins')}`}</TabsTrigger>
-              <TabsTrigger value="where">{`${t('datasets.sql-builder.tabs.where', 'where')}`}</TabsTrigger>
-              <TabsTrigger value="group">{`${t('datasets.sql-builder.tabs.group', 'group')}`}</TabsTrigger>
-              <TabsTrigger value="hawing">{`${t('datasets.sql-builder.tabs.hawing', 'hawing')}`}</TabsTrigger>
-            </TabsList>
-            <TabsContent value="selects">
-              <Card>
-                <CardHeader>
-                  <CardTitle>{`${t('datasets.sql-builder.tabs.selects', 'Select')}`}</CardTitle>
-                  <CardDescription>
-                    {`${t('datasets.sql-builder.card.descriptionSelect', 'Настройка выборки')}`}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <SelectsEditor
-                    suggestions={suggestionKeys}
-                    value={selects}
-                    onChange={setSelects}
-                  />
-                </CardContent>
-              </Card>
-            </TabsContent>
-            <TabsContent value="order">
-              <Card>
-                <CardHeader>
-                  <CardTitle>{`${t('datasets.sql-builder.tabs.order', 'Order')}`}</CardTitle>
-                  <CardDescription>
-                    {`${t('datasets.sql-builder.card.descriptionOrder', 'Настройка сортировки')}`}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <OrdersEditor suggestions={suggestionKeys} value={orders} onChange={setOrders} />
-                </CardContent>
-              </Card>
-            </TabsContent>
-            <TabsContent value="joins">
-              <Card>
-                <CardHeader>
-                  <CardTitle>{`${t('datasets.sql-builder.tabs.joins', 'Joins')}`}</CardTitle>
-                  <CardDescription>
-                    {`${t('datasets.sql-builder.card.descriptionJoins', 'Настройка связанных таблиц')}`}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <JoinEditor
-                    tables={tables}
-                    data={joins}
-                    onChange={setJoins}
-                    columnsMap={columnsMap}
-                    baseTable={table}
-                    baseAlias={alias}
-                  />
-                </CardContent>
-              </Card>
-            </TabsContent>
-            <TabsContent value="where">
-              <Card>
-                <CardHeader>
-                  <CardTitle>{`${t('datasets.sql-builder.tabs.where', 'Where')}`}</CardTitle>
-                  <CardDescription>
-                    {`${t('datasets.sql-builder.card.descriptionWhere', 'Настройка фильтров')}`}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="max-h-72 max-w-full overflow-scroll">
-                    <ScrollArea>
+              <Field>
+                <FieldLabel>{`${t('datasets.sql-builder.aliasLabel', 'Алиас')}`}</FieldLabel>
+                <Input value={alias} onChange={(ev) => setAlias(ev.target.value)} />
+              </Field>
+            </div>
+          )}
+
+          {tables.length == 0 && (
+            <div>
+              {String(
+                t(
+                  'datasets.sql-builder.noTablesFound',
+                  'Для выбранных подключений таблицы не найдены.'
+                )
+              )}
+            </div>
+          )}
+
+          <div className="mt-4 min-w-0">
+            <Tabs defaultValue="selects">
+              <TabsList className="max-w-full overflow-x-auto justify-start">
+                <TabsTrigger value="selects">
+                  {`${t('datasets.sql-builder.tabs.selects', 'select')}`}
+                </TabsTrigger>
+                <TabsTrigger value="order">
+                  {`${t('datasets.sql-builder.tabs.order', 'order')}`}
+                </TabsTrigger>
+                <TabsTrigger value="joins">{`${t('datasets.sql-builder.tabs.joins', 'joins')}`}</TabsTrigger>
+                <TabsTrigger value="where">{`${t('datasets.sql-builder.tabs.where', 'where')}`}</TabsTrigger>
+                <TabsTrigger value="group">{`${t('datasets.sql-builder.tabs.group', 'group')}`}</TabsTrigger>
+                <TabsTrigger value="hawing">{`${t('datasets.sql-builder.tabs.hawing', 'hawing')}`}</TabsTrigger>
+              </TabsList>
+              <TabsContent value="selects">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>{`${t('datasets.sql-builder.tabs.selects', 'Select')}`}</CardTitle>
+                    <CardDescription>
+                      {`${t('datasets.sql-builder.card.descriptionSelect', 'Настройка выборки')}`}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <SelectsEditor
+                      suggestions={suggestionKeys}
+                      value={selects}
+                      onChange={setSelects}
+                    />
+                  </CardContent>
+                </Card>
+              </TabsContent>
+              <TabsContent value="order">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>{`${t('datasets.sql-builder.tabs.order', 'Order')}`}</CardTitle>
+                    <CardDescription>
+                      {`${t('datasets.sql-builder.card.descriptionOrder', 'Настройка сортировки')}`}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <OrdersEditor
+                      suggestions={suggestionKeys}
+                      value={orders}
+                      onChange={setOrders}
+                    />
+                  </CardContent>
+                </Card>
+              </TabsContent>
+              <TabsContent value="joins">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>{`${t('datasets.sql-builder.tabs.joins', 'Joins')}`}</CardTitle>
+                    <CardDescription>
+                      {`${t('datasets.sql-builder.card.descriptionJoins', 'Настройка связанных таблиц')}`}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <JoinEditor
+                      tables={tables}
+                      data={joins}
+                      onChange={setJoins}
+                      columnsMap={columnsMap}
+                      baseTable={table}
+                      baseAlias={alias}
+                    />
+                  </CardContent>
+                </Card>
+              </TabsContent>
+              <TabsContent value="where">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>{`${t('datasets.sql-builder.tabs.where', 'Where')}`}</CardTitle>
+                    <CardDescription>
+                      {`${t('datasets.sql-builder.card.descriptionWhere', 'Настройка фильтров')}`}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="max-h-72 max-w-full overflow-scroll">
+                      <ScrollArea>
+                        <WhereEditor
+                          suggestionKeys={suggestionKeys}
+                          suggestionValues={suggestions}
+                          data={where}
+                          onChange={setWhere}
+                        />
+                      </ScrollArea>
+                    </div>
+                  </CardContent>
+                </Card>
+              </TabsContent>
+
+              <TabsContent value="group">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>{`${t('datasets.sql-builder.tabs.group', 'Group')}`}</CardTitle>
+                    <CardDescription>
+                      {`${t('datasets.sql-builder.card.descriptionGroup', 'Настройка группировки')}`}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <GroupEditor suggestions={suggestionKeys} value={group} onChange={setGroup} />
+                  </CardContent>
+                </Card>
+              </TabsContent>
+              <TabsContent value="hawing">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>{`${t('datasets.sql-builder.tabs.hawing', 'Hawing')}`}</CardTitle>
+                    <CardDescription>
+                      {`${t('datasets.sql-builder.card.descriptionHaving', 'Настройка условий группировок')}`}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="max-h-72 max-w-full overflow-scroll">
                       <WhereEditor
                         suggestionKeys={suggestionKeys}
                         suggestionValues={suggestions}
-                        data={where}
-                        onChange={setWhere}
+                        data={hawing}
+                        onChange={setHawing}
                       />
-                    </ScrollArea>
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
+                    </div>
+                  </CardContent>
+                </Card>
+              </TabsContent>
+            </Tabs>
+          </div>
+        </EditorDrawerBody>
 
-            <TabsContent value="group">
-              <Card>
-                <CardHeader>
-                  <CardTitle>{`${t('datasets.sql-builder.tabs.group', 'Group')}`}</CardTitle>
-                  <CardDescription>
-                    {`${t('datasets.sql-builder.card.descriptionGroup', 'Настройка группировки')}`}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <GroupEditor suggestions={suggestionKeys} value={group} onChange={setGroup} />
-                </CardContent>
-              </Card>
-            </TabsContent>
-            <TabsContent value="hawing">
-              <Card>
-                <CardHeader>
-                  <CardTitle>{`${t('datasets.sql-builder.tabs.hawing', 'Hawing')}`}</CardTitle>
-                  <CardDescription>
-                    {`${t('datasets.sql-builder.card.descriptionHaving', 'Настройка условий группировок')}`}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="max-h-72 max-w-full overflow-scroll">
-                    <WhereEditor
-                      suggestionKeys={suggestionKeys}
-                      suggestionValues={suggestions}
-                      data={hawing}
-                      onChange={setHawing}
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
-          </Tabs>
-        </div>
-
-        <DialogFooter className="items-center">
+        <EditorDrawerFooter className="items-center">
           {isLoading && <Spinner />}
-          <DialogClose asChild>
+          <EditorDrawerClose asChild>
             <Button variant="outline">
               {`${t('datasets.sql-builder.closeBtnName', 'Закрыть')}`}
             </Button>
-          </DialogClose>
+          </EditorDrawerClose>
           <Button type="submit" onClick={handleSave}>
             {props.saveBtnName || `${t('datasets.sql-builder.saveBtnName', 'Добавить')}`}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </EditorDrawerFooter>
+      </EditorDrawerContent>
+    </EditorDrawer>
   )
 }
 

@@ -1,4 +1,8 @@
 {
+  "editor": {
+    "settings": "Configure",
+    "description": "Configure the tool and apply your changes. Then save the migration."
+  },
   "home": {
     "title": "Migrations",
     "add": "Add migration",

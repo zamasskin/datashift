@@ -47,11 +47,29 @@ test('module editors open from the migration menu', async ({ page }) => {
   await page.getByLabel('Имя миграции').fill('Module editor check')
   await page.getByRole('button', { name: 'Добавить', exact: true }).click()
   await expect(page).toHaveURL(/\/migrations\/\d+$/)
-  await page.getByRole('button', { name: 'Добавить датасет' }).click()
-  await expect(page.getByRole('menuitem', { name: 'SQL запрос' })).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: 'Объединение' })).toBeVisible()
-  await page.getByRole('menuitem', { name: 'SQL запрос' }).click()
-  await expect(page.getByRole('dialog')).toBeVisible()
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 720 })
+    for (const name of ['SQL запрос', 'Редактор запроса', 'Объединение', 'Модификация']) {
+      await page.getByRole('button', { name: 'Добавить датасет' }).click()
+      await page.getByRole('menuitem', { name, exact: true }).click()
+      const drawer = page.getByRole('dialog')
+      await expect(drawer).toBeVisible()
+      await expect(drawer).toHaveAttribute('data-slot', 'sheet-content')
+      await expect
+        .poll(async () => {
+          const bounds = await drawer.boundingBox()
+          return Math.round(bounds!.x + bounds!.width)
+        })
+        .toBe(width)
+      const bounds = await drawer.boundingBox()
+      expect(bounds!.height).toBe(720)
+      const footer = drawer.locator('[data-slot="sheet-footer"]')
+      await expect(footer).toBeInViewport()
+      await page.keyboard.press('Escape')
+      await expect(drawer).toBeHidden()
+      await expect(page.getByRole('button', { name: 'Добавить датасет' })).toBeFocused()
+    }
+  }
 })
 
 test('source and destination creation have separate screens', async ({ page }) => {
@@ -151,7 +169,7 @@ test('export editor selects strategy and columns and persists changes', async ({
   await page.getByRole('option', { name: 'Только обновлять', exact: true }).click()
   await dialog.getByLabel('Все поля из соответствий').uncheck()
   await dialog.getByLabel('id', { exact: true }).uncheck()
-  await dialog.getByRole('button', { name: 'Добавить', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(dialog).toBeHidden()
   await expect(outputs).toContainText('Только обновлять')
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
@@ -159,6 +177,14 @@ test('export editor selects strategy and columns and persists changes', async ({
   await page.reload()
   await expect(outputs).toContainText('Только обновлять')
   await expect(outputs).toContainText('Поля для обновления: name')
+  await page.route('**/migrations/fetch-config-test', (route) =>
+    route.fulfill({ json: { error: 'Preview unavailable' } })
+  )
+  await page.reload()
+  await expect(outputs).toContainText('Preview unavailable')
+  await outputs.getByRole('button', { name: 'Настроить', exact: true }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveAttribute('data-slot', 'sheet-content')
 })
 
 test('Cron menu manages multiple schedules for one migration', async ({ page }) => {

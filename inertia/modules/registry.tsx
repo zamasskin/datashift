@@ -22,6 +22,7 @@ export type DatasetModuleUi = {
     onSave: (config: FetchConfig) => void
   }) => React.ReactNode
   renderEditor: (props: {
+    onCloseAutoFocus?: (event: Event) => void
     open: boolean
     suggestions: Record<string, string[]>
     isLoading: boolean

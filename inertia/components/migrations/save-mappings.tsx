@@ -23,30 +23,26 @@ export function SaveMappings({
   onSave?: (mapping: SaveMapping[]) => void
 }) {
   const { t } = useI18n()
-  if (error) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle className="text-destructive">
-          {t('migrations.saveMappings.error', 'Ошибка')}
-        </AlertTitle>
-        <AlertDescription className="text-destructive">
-          <pre className="whitespace-pre-wrap break-words max-h-48 overflow-auto">{error}</pre>
-        </AlertDescription>
-      </Alert>
-    )
-  }
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Spinner />
-        {t('migrations.saveMappings.loading', 'Загрузка…')}
-      </div>
-    )
-  }
+  const previewError = error ? (
+    <Alert variant="destructive">
+      <AlertTitle className="text-destructive">
+        {t('migrations.saveMappings.error', 'Ошибка')}
+      </AlertTitle>
+      <AlertDescription className="text-destructive">
+        <pre className="whitespace-pre-wrap break-words max-h-48 overflow-auto">{error}</pre>
+      </AlertDescription>
+    </Alert>
+  ) : null
 
   return (
     <>
+      {previewError}
+      {isLoading && (
+        <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Spinner />
+          {t('migrations.saveMappings.loading', 'Загрузка…')}
+        </div>
+      )}
       {fetchConfigsLength === 0 && (
         <Alert>
           <FileWarning />
@@ -157,6 +153,7 @@ export function SaveMappings({
               <ItemFooter>
                 <div className="flex items-center gap-2 ml-auto">
                   <Button
+                    aria-label={t('migrations.edit.buttons.delete', 'Удалить')}
                     variant="outline"
                     size="sm"
                     onClick={() => {
@@ -177,7 +174,7 @@ export function SaveMappings({
                         ...saveMappings.slice(0, idx).map((m) => `${m.id}.ID`),
                       ])
                     )}
-                    saveBtnName={t('migrations.home.submit', 'Сохранить')}
+                    saveBtnName={t('migrations.edit.buttons.save', 'Сохранить')}
                     onSave={(updated) => {
                       if (onSave) {
                         const next = saveMappings.map((m) => (m.id === updated.id ? updated : m))
@@ -187,6 +184,7 @@ export function SaveMappings({
                   >
                     <Button variant="outline" size="sm">
                       <Settings />
+                      {t('migrations.editor.settings', 'Настроить')}
                     </Button>
                   </MappingEditor>
                 </div>

@@ -1,7 +1,7 @@
 import type Migration from '#models/migration'
 import { Head, router, usePage } from '@inertiajs/react'
 import { ArrowDownUp, CircleStop, Play, Plus, Save, Settings, Trash } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ParamsEditor as MigrationParamsEditor } from '~/components/migrations/params-editor'
 import { RootLayout } from '~/components/root-layout'
 import { Button } from '~/components/ui/button'
@@ -33,6 +33,7 @@ import { datasetModules, getDatasetModuleUi } from '~/modules/registry'
 const MigrationEdit = ({ migration }: { migration: Migration }) => {
   const { props } = usePage<{ csrfToken?: string; pageTitle?: string }>()
   const { t } = useI18n()
+  const metrics = useMigrationMetrics(migration.id)
   const [name, setName] = useState(migration.name)
   const [fetchConfigs, setFetchConfigs] = useState<FetchConfig[]>(migration.fetchConfigs || [])
   const [saveMappings, setSaveMappings] = useState(migration.saveMappings || [])
@@ -44,6 +45,7 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
   const [meta, setMeta] = useState<FetchConfigMeta>()
   const [previewPages, setPreviewPages] = useState<Record<string, number>>({})
   const channelId = `migration:${migration.id}`
+  const addDatasetButton = useRef<HTMLButtonElement>(null)
   const [newDatasetOpen, setNewDatasetOpen] = useState('')
   const [fetchRunning, setFetchRunning] = useState(false)
   const [fetchStopped, setFetchStopped] = useState(false)
@@ -71,14 +73,14 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
     [fetchConfigs, saveMappings]
   )
 
-  const loadData = async () => {
+  const loadData = async (pages = previewPages) => {
     try {
       setIsLoading(true)
       setError('')
       const response = await fetch('/migrations/fetch-config-test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': props.csrfToken || '' },
-        body: JSON.stringify({ fetchConfigs, params, pages: previewPages }),
+        body: JSON.stringify({ fetchConfigs, params, pages }),
       })
       const json = await response.json()
       if (json.error) {
@@ -205,8 +207,7 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
     const map: Record<string, Record<string, string[]>> = {}
     const prefix: FetchConfig[] = []
     for (const fetchConfig of fetchConfigs) {
-      const index = fetchConfigs.findIndex((cfg) => cfg.id === fetchConfig.id)
-      const ids = prefix.slice(0, index).map((cfg) => cfg.id)
+      const ids = prefix.map((cfg) => cfg.id)
       const fields = _.pick(meta?.suggestions || {}, ids)
       map[fetchConfig.id] = {
         params: meta?.suggestions?.params || [],
@@ -222,21 +223,6 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
     <>
       <Head title={t('migrations.edit.title', 'Миграции')} />
       <div className="px-4 lg:px-6 space-y-6">
-        {(() => {
-          const metrics = useMigrationMetrics(migration.id)
-          return (
-            <DashboardAreaChart
-              title={t('migrations.edit.metrics.title', 'Активность миграции')}
-              hint={t('migrations.edit.metrics.hint', 'Запуски, успешные и отменённые, и ошибки')}
-              badge={t('migrations.edit.metrics.badge', '30 дн.')}
-              dataRuns={metrics.runs}
-              dataErrors={metrics.errors}
-              dataSuccess={metrics.runsSuccess}
-              dataCanceled={metrics.runsCanceled}
-            />
-          )
-        })()}
-
         {migrationRunnings.map((running, rIdx) => (
           <div key={`running-${rIdx}`} className="flex gap-2 items-center">
             <div className="space-y-3 flex-1">
@@ -264,7 +250,7 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
           </div>
         ))}
 
-        <Item variant="outline">
+        <Item variant="outline" className="sticky top-0 z-20 bg-background/95 backdrop-blur">
           <ItemContent>
             <div className="flex items-center space-x-2">
               <Switch id="airplane-mode" checked={isActive} onCheckedChange={setIsActive} />
@@ -292,7 +278,12 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
           <div className="space-y-2">
             <div className="grid w-full max-w-sm items-center gap-3">
               <Label htmlFor="name">{t('migrations.edit.labels.name', 'Название')}</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} className="w-[320px]" />
+              <Input
+                id="name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full"
+              />
               {saveErrors?.name && <p className="text-sm text-destructive">{saveErrors.name}</p>}
             </div>
           </div>
@@ -356,8 +347,9 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
                             isLoading,
                             page: previewPages[conf.id] || 1,
                             onChangePage: (page) => {
-                              setPreviewPages((old) => ({ ...old, [conf.id]: page }))
-                              loadData()
+                              const pages = { ...previewPages, [conf.id]: page }
+                              setPreviewPages(pages)
+                              loadData(pages)
                             },
                             onRemove: handleRemove,
                             onSave: handleSave,
@@ -369,7 +361,7 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
                     <div className="flex gap-2">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="outline">
+                          <Button ref={addDatasetButton} variant="outline">
                             <Plus />
                             {t('migrations.edit.datasetMenu.add', 'Добавить датасет')}
                           </Button>
@@ -389,6 +381,10 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
                         <div key={module.type}>
                           {module.renderEditor({
                             open: newDatasetOpen === module.type,
+                            onCloseAutoFocus: (event) => {
+                              event.preventDefault()
+                              addDatasetButton.current?.focus()
+                            },
                             suggestions: meta?.suggestions || {},
                             isLoading,
                             onOpenChange: (open) => setNewDatasetOpen(open ? module.type : ''),
@@ -459,6 +455,15 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
             </div>
           </TabsContent>
         </Tabs>
+        <DashboardAreaChart
+          title={t('migrations.edit.metrics.title', 'Активность миграции')}
+          hint={t('migrations.edit.metrics.hint', 'Запуски, успешные и отменённые, и ошибки')}
+          badge={t('migrations.edit.metrics.badge', '30 дн.')}
+          dataRuns={metrics.runs}
+          dataErrors={metrics.errors}
+          dataSuccess={metrics.runsSuccess}
+          dataCanceled={metrics.runsCanceled}
+        />
       </div>
     </>
   )
