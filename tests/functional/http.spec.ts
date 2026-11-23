@@ -255,12 +255,11 @@ test.group('HTTP application', (group) => {
       fetchConfigs: [],
       saveMappings: [],
       params: [],
-      cronExpression: { type: 'interval', count: 5, units: 'm' },
     }
     assert.equal((await client.request(`/migrations/${migration.id}`, 'PUT', config)).status, 303)
     await migration.refresh()
     assert.equal(migration.name, 'Updated import')
-    assert.deepEqual(migration.cronExpression, config.cronExpression)
+    assert.isNull(migration.cronExpression)
     const mapping = {
       id: 'save',
       destinationId: 1,

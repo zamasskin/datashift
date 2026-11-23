@@ -103,50 +103,9 @@ export default class MigrationsController {
       return response.status(404).send({ error: i18n.t('migrations.errors.notFound') })
     }
 
-    // --- cronExpression validation ---
-    const dayEnum = vine.enum(['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'])
-    const cronIntervalSchema = vine.object({
-      type: vine.enum(['interval']),
-      count: vine.number(),
-      units: vine.enum(['s', 'm', 'h']),
-    })
-    const cronIntervalTimeSchema = vine.object({
-      type: vine.enum(['interval-time']),
-      timeUnits: vine.number(),
-      timeStart: vine.string(),
-      timeEnd: vine.string(),
-      days: vine.array(dayEnum).minLength(1),
-    })
-    const cronTimeSchema = vine.object({
-      type: vine.enum(['time']),
-      time: vine.string(),
-      days: vine.array(dayEnum).minLength(1),
-    })
-
-    const cronExprSchema = vine
-      .union([
-        vine.union.if((val) => vine.helpers.isString(val), vine.string()),
-        vine.union.if(
-          (val) => vine.helpers.isObject(val) && (val as any)?.type === 'interval',
-          cronIntervalSchema
-        ),
-        vine.union.if(
-          (val) => vine.helpers.isObject(val) && (val as any)?.type === 'interval-time',
-          cronIntervalTimeSchema
-        ),
-        vine.union.if(
-          (val) => vine.helpers.isObject(val) && (val as any)?.type === 'time',
-          cronTimeSchema
-        ),
-      ])
-      .otherwise((_, field) => {
-        field.report('Invalid cronExpression', 'invalid_cron_expression', field)
-      })
-
     const schema = vine.compile(
       vine.object({
         name: vine.string().trim().minLength(3).maxLength(64),
-        cronExpression: vine.any().optional(),
         isActive: vine.boolean(),
         fetchConfigs: vine.array(this.makeFetchConfigSchema()),
         // Validate SaveMapping[] according to app/interfaces/save_mapping.ts
@@ -164,25 +123,10 @@ export default class MigrationsController {
       const body = request.all()
       const data = await schema.validate(body)
 
-      // Дополнительная проверка cronExpression и явное присвоение, если поле присутствует
-      const hasCron = Object.prototype.hasOwnProperty.call(body, 'cronExpression')
-      const rawCron = hasCron ? body.cronExpression : undefined
-      if (hasCron && rawCron !== null && rawCron !== undefined) {
-        const cronSchema = vine.compile(
-          vine.object({
-            cronExpression: cronExprSchema,
-          })
-        )
-        await cronSchema.validate({ cronExpression: rawCron })
-      }
-
       // Явно присваиваем поля, чтобы избежать TS-конфликта union по fetchConfigs
       const { fetchConfigs, ...rest } = data
       migration.merge(rest as any)
       migration.fetchConfigs = fetchConfigs as any
-      if (hasCron) {
-        migration.cronExpression = rawCron ?? null
-      }
       await migration.save()
 
       return response.redirect(`/migrations/${migration.id}`)
@@ -212,7 +156,7 @@ export default class MigrationsController {
         })
       }
 
-      await Migration.query().whereIn('id', uniqueIds).delete()
+      for (const migration of existing) await migration.delete()
 
       // Если явно указали куда перейти — делаем редирект, чтобы Inertia выполнил визит
       if (redirectTo) return response.redirect(redirectTo)

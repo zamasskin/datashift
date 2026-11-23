@@ -26,3 +26,6 @@ docker-compose*
 !.env.docker.example
 data/
 public/uploads/
+
+# Build frontend assets inside the image; local bundles may be stale.
+public/assets/

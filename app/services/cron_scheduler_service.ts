@@ -1,4 +1,5 @@
-import Migration from '#models/migration'
+import CronSchedule from '#models/cron_schedule'
+import { CronScheduleChange } from '#events/cron_schedule'
 import type { CronConfig } from '#interfaces/cron_config'
 import MigrationRunnerService from '#services/migration_runner_service'
 import { DateTime } from 'luxon'
@@ -75,12 +76,16 @@ function nextOccurrence(days: string[], time: string, from: DateTime): DateTime 
 export default class CronSchedulerService {
   private timers = new Map<number, TimerHandle>()
   private runner = new MigrationRunnerService()
-  private refreshHandle: TimerHandle | null = null
+  private generations = new Map<number, object>()
+  private migrationIds = new Map<number, number>()
+  private running = new Set<number>()
   private started = false
   private configs = new Map<number, string>()
   private onCreateHandler = this.updateMigrationSchedule.bind(this)
   private onUpdateHandler = this.updateMigrationSchedule.bind(this)
   private onRemoveHandler = this.removeMigrationSchedule.bind(this)
+
+  private onScheduleHandler = this.updateSchedule.bind(this)
 
   async start() {
     if (this.started) {
@@ -90,6 +95,7 @@ export default class CronSchedulerService {
     logger.info('[cron] starting scheduler')
     await this.loadAndScheduleAll()
 
+    emitter.on(CronScheduleChange, this.onScheduleHandler)
     emitter.on(MigrationCreate, this.onCreateHandler)
     emitter.on(MigrationUpdate, this.onUpdateHandler)
     emitter.on(MigrationRemove, this.onRemoveHandler)
@@ -98,6 +104,7 @@ export default class CronSchedulerService {
 
   async stop() {
     if (!this.started) return
+    emitter.off(CronScheduleChange, this.onScheduleHandler)
     emitter.off(MigrationCreate, this.onCreateHandler)
     emitter.off(MigrationUpdate, this.onUpdateHandler)
     emitter.off(MigrationRemove, this.onRemoveHandler)
@@ -116,83 +123,59 @@ export default class CronSchedulerService {
     }
     this.timers.clear()
     this.configs.clear()
-    if (this.refreshHandle) {
-      clearInterval(this.refreshHandle as any)
-      this.refreshHandle = null
-    }
+    this.generations.clear()
+    this.migrationIds.clear()
     this.started = false
   }
 
-  private updateMigrationSchedule(event: MigrationCreate | MigrationUpdate) {
-    const migration = event.migration
-    logger.info(`[cron] update schedule for migration ${migration.id}`)
-    const cfg = migration.cronExpression as CronConfig | null
-    const hasTimer = this.timers.has(migration.id)
-
-    // Если миграция выключена — отменяем и выходим
-    if (!migration.isActive) {
-      if (hasTimer) this.cancel(migration.id)
-      this.configs.delete(migration.id)
-      logger.info(`[cron][${migration.id}] inactive, schedule canceled`)
+  private async updateSchedule(event: CronScheduleChange) {
+    if (event.removed) {
+      this.cancel(event.schedule.id)
       return
     }
+    const job = await CronSchedule.query()
+      .where('id', event.schedule.id)
+      .preload('migration')
+      .first()
+    if (job) this.applySchedule(job)
+  }
 
-    // Нет конфигурации — отменяем при необходимости
-    if (!cfg) {
-      if (hasTimer) this.cancel(migration.id)
-      this.configs.delete(migration.id)
-      logger.info(`[cron][${migration.id}] no cronExpression, schedule canceled`)
+  private applySchedule(job: CronSchedule) {
+    if (!job.isActive || !job.migration?.isActive) {
+      this.cancel(job.id)
       return
     }
+    const signature = JSON.stringify([job.migrationId, job.config])
+    if (this.timers.has(job.id) && this.configs.get(job.id) === signature) return
+    this.cancel(job.id)
+    this.generations.set(job.id, {})
+    this.migrationIds.set(job.id, job.migrationId)
+    this.configs.set(job.id, signature)
+    this.schedule(job.id, job.migrationId, job.config)
+  }
 
-    // Сравнение конфигов, чтобы не пересоздавать таймер без изменений
-    const nextCfgStr = JSON.stringify(cfg)
-    const prevCfgStr = this.configs.get(migration.id)
-    if (hasTimer && prevCfgStr === nextCfgStr) {
-      logger.info(`[cron][${migration.id}] config unchanged, keep existing timer`)
-      return
+  private async updateMigrationSchedule(event: MigrationCreate | MigrationUpdate) {
+    for (const job of await CronSchedule.query()
+      .where('migrationId', event.migration.id)
+      .preload('migration')) {
+      this.applySchedule(job)
     }
-
-    if (hasTimer) this.cancel(migration.id)
-    logger.info(`[cron][${migration.id}] schedule`, cfg)
-    this.schedule(migration.id, cfg)
-    this.configs.set(migration.id, nextCfgStr)
   }
 
   private removeMigrationSchedule(event: MigrationRemove) {
-    const migration = event.migration
-    logger.info(`[cron] remove schedule for migration ${migration.id}`)
-    this.cancel(migration.id)
-    this.configs.delete(migration.id)
-  }
-
-  private async loadAndScheduleAll() {
-    const migrations = await Migration.query().where('isActive', true)
-    logger.info(`[cron] active migrations: ${migrations.length}`)
-    for (const m of migrations) {
-      const cfg = m.cronExpression as CronConfig | null
-      const hasTimer = this.timers.has(m.id)
-      if (!cfg) {
-        if (hasTimer) this.cancel(m.id)
-        logger.info(`[cron][${m.id}] no cronExpression, skipping`)
-        this.configs.delete(m.id)
-        continue
-      }
-      // Пересоздаём таймер только если конфиг изменился или таймер отсутствует
-      const nextCfgStr = JSON.stringify(cfg)
-      const prevCfgStr = this.configs.get(m.id)
-      if (!hasTimer || prevCfgStr !== nextCfgStr) {
-        if (hasTimer) this.cancel(m.id)
-        logger.info(`[cron][${m.id}] schedule`, cfg)
-        this.schedule(m.id, cfg)
-        this.configs.set(m.id, nextCfgStr)
-      } else {
-        logger.info(`[cron][${m.id}] config unchanged, skip reschedule`)
-      }
+    for (const [id, migrationId] of this.migrationIds) {
+      if (migrationId === event.migration.id) this.cancel(id)
     }
   }
 
+  private async loadAndScheduleAll() {
+    for (const job of await CronSchedule.query().preload('migration')) this.applySchedule(job)
+  }
+
   private cancel(id: number) {
+    this.generations.delete(id)
+    this.migrationIds.delete(id)
+    this.configs.delete(id)
     const t = this.timers.get(id)
     if (t) {
       clearInterval(t as any)
@@ -213,101 +196,75 @@ export default class CronSchedulerService {
     return !!lastRun
   }
 
-  private schedule(id: number, cfg: CronConfig) {
-    switch (cfg.type) {
-      case 'interval': {
-        const ms = toMs(cfg.count, cfg.units)
-        logger.info(`[cron][${id}] interval period: ${ms}ms`)
-        this.scheduleSafeInterval(id, ms, async () => {
-          logger.debug(`[cron][${id}] interval tick`)
-          try {
-            if (await this.isRunning(id)) return
-            await this.runner.runById(id, 'cron')
-          } catch (e: any) {
-            logger.warn(`[cron][${id}] run skipped/error: ${e?.message || e}`)
-          }
-        })
-        break
-      }
-      case 'interval-time': {
-        const periodMs = cfg.timeUnits * 60_000
-        logger.info(
-          `[cron][${id}] interval-time period: ${periodMs}ms window ${cfg.timeStart}-${cfg.timeEnd}`
-        )
-        this.scheduleSafeInterval(id, periodMs, async () => {
-          try {
-            const now = DateTime.local()
-            if (!isWithinWindow(cfg.days || [], cfg.timeStart, cfg.timeEnd, now)) return
-            if (await this.isRunning(id)) return
-            await this.runner.runById(id, 'cron')
-          } catch (e: any) {
-            logger.warn(`[cron][${id}] run skipped/error: ${e?.message || e}`)
-          }
-        })
-        break
-      }
-      case 'time': {
-        const scheduleNext = () => {
-          const from = DateTime.local()
-          const next = nextOccurrence(cfg.days || [], cfg.time, from)
-          const diffMs = Math.max(0, next.toMillis() - from.toMillis())
-          const t = setTimeout(async () => {
-            try {
-              if (await this.isRunning(id)) {
-                // Пропускаем запуск и просто планируем следующий
-                return
-              }
-              await this.runner.runById(id, 'cron')
-            } catch (e: any) {
-              console.warn(`[cron][${id}] run skipped/error:`, e?.message || e)
-            } finally {
-              scheduleNext()
-            }
-          }, diffMs)
-          this.timers.set(id, t)
-        }
-        scheduleNext()
-        break
-      }
-      default:
-        console.warn(`[cron][${id}] unknown config type`)
+  private async tick(migrationId: number) {
+    if (this.running.has(migrationId)) return
+    this.running.add(migrationId)
+    try {
+      if (!(await this.isRunning(migrationId))) await this.runner.runById(migrationId, 'cron')
+    } catch (error: any) {
+      logger.warn(`[cron][${migrationId}] run skipped/error: ${error?.message || error}`)
+    } finally {
+      this.running.delete(migrationId)
     }
   }
 
-  /**
-   * Schedule a safe repeating task. If periodMs <= MAX_DELAY_MS uses setInterval.
-   * Otherwise, chains setTimeout chunks to cover very large delays reliably.
-   */
-  private scheduleSafeInterval(id: number, periodMs: number, tick: () => Promise<void>) {
-    if (periodMs <= MAX_DELAY_MS) {
-      const h = setInterval(async () => {
-        await tick()
-      }, periodMs)
-      this.timers.set(id, h)
+  private schedule(id: number, migrationId: number, cfg: CronConfig) {
+    const generation = this.generations.get(id)
+    const active = () => this.generations.get(id) === generation
+    const tick = async () => {
+      if (!active()) return
+      if (
+        cfg.type === 'interval-time' &&
+        !isWithinWindow(cfg.days, cfg.timeStart, cfg.timeEnd, DateTime.local())
+      )
+        return
+      await this.tick(migrationId)
+    }
+    if (cfg.type === 'time') {
+      const next = () => {
+        if (!active()) return
+        const now = DateTime.local()
+        const delay = Math.max(
+          0,
+          nextOccurrence(cfg.days, cfg.time, now).toMillis() - now.toMillis()
+        )
+        this.timers.set(
+          id,
+          setTimeout(async () => {
+            try {
+              await tick()
+            } finally {
+              next()
+            }
+          }, delay)
+        )
+      }
+      next()
       return
     }
-
-    logger.info(
-      `[cron][${id}] period exceeds max delay (${MAX_DELAY_MS}ms), using chunked timeouts`
-    )
-    const scheduleChunk = (remaining: number) => {
-      const chunk = Math.min(remaining, MAX_DELAY_MS)
-      const h = setTimeout(async () => {
-        const next = remaining - chunk
-        if (next > 0) {
-          // keep counting down
-          scheduleChunk(next)
-        } else {
-          try {
-            await tick()
-          } finally {
-            // repeat full period
-            scheduleChunk(periodMs)
-          }
-        }
-      }, chunk)
-      this.timers.set(id, h)
+    const period = cfg.type === 'interval' ? toMs(cfg.count, cfg.units) : cfg.timeUnits * 60_000
+    if (period <= MAX_DELAY_MS) {
+      this.timers.set(id, setInterval(tick, period))
+      return
     }
-    scheduleChunk(periodMs)
+    const chunk = (remaining: number) => {
+      if (!active()) return
+      const delay = Math.min(remaining, MAX_DELAY_MS)
+      this.timers.set(
+        id,
+        setTimeout(async () => {
+          if (!active()) return
+          if (remaining > delay) chunk(remaining - delay)
+          else {
+            try {
+              await tick()
+            } finally {
+              chunk(period)
+            }
+          }
+        }, delay)
+      )
+    }
+    chunk(period)
   }
 }

@@ -2,7 +2,6 @@ import type Migration from '#models/migration'
 import { Head, router, usePage } from '@inertiajs/react'
 import { ArrowDownUp, CircleStop, Play, Plus, Save, Settings, Trash } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { CronExpressionEditor } from '~/components/migrations/cron-expression-editor'
 import { ParamsEditor as MigrationParamsEditor } from '~/components/migrations/params-editor'
 import { RootLayout } from '~/components/root-layout'
 import { Button } from '~/components/ui/button'
@@ -35,7 +34,6 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
   const { props } = usePage<{ csrfToken?: string; pageTitle?: string }>()
   const { t } = useI18n()
   const [name, setName] = useState(migration.name)
-  const [cronExpression, setCronExpression] = useState(migration.cronExpression)
   const [fetchConfigs, setFetchConfigs] = useState<FetchConfig[]>(migration.fetchConfigs || [])
   const [saveMappings, setSaveMappings] = useState(migration.saveMappings || [])
   const [params, setParams] = useState(migration.params || [])
@@ -107,10 +105,10 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
   const onSave = () => {
     setSaveLoading(true)
     setSaveErrors({})
-    console.log({ name, cronExpression, isActive, fetchConfigs, saveMappings, params })
+    console.log({ name, isActive, fetchConfigs, saveMappings, params })
     router.put(
       `/migrations/${migration.id}`,
-      { name, cronExpression, isActive, fetchConfigs, saveMappings, params },
+      { name, isActive, fetchConfigs, saveMappings, params },
       {
         preserveScroll: true,
         headers: props.csrfToken ? { 'X-CSRF-TOKEN': props.csrfToken } : undefined,
@@ -443,7 +441,7 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
             </Card>
           </TabsContent>
           <TabsContent value="config" className="mt-4">
-            <div className="grid gap-4 lg:grid-cols-2 lg:auto-rows-fr">
+            <div className="space-y-4">
               <Card>
                 <CardHeader>
                   <CardTitle>{t('migrations.edit.cards.params.title', 'Параметры')}</CardTitle>
@@ -456,26 +454,6 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
                 </CardHeader>
                 <CardContent>
                   <MigrationParamsEditor params={params} onChange={setParams} />
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>{t('migrations.edit.cards.schedule.title', 'Расписание')}</CardTitle>
-                  <CardDescription>
-                    {t(
-                      'migrations.edit.cards.schedule.description',
-                      'Укажите расписание выполнения миграции в формате cron-выражения.'
-                    )}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className=" space-y-4">
-                    <CronExpressionEditor config={cronExpression} onChange={setCronExpression} />
-                    {saveErrors?.cronExpression && (
-                      <p className="text-sm text-destructive">{saveErrors.cronExpression}</p>
-                    )}
-                  </div>
                 </CardContent>
               </Card>
             </div>

@@ -12,6 +12,7 @@ import { middleware } from '#start/kernel'
 const HomeController = () => import('#controllers/home_controller')
 const ErrorsController = () => import('#controllers/errors_controller')
 const StreamsController = () => import('#controllers/streams_controller')
+const CronSchedulesController = () => import('#controllers/cron_schedules_controller')
 const MigrationsController = () => import('#controllers/migrations_controller')
 const LoginController = () => import('#controllers/login_controller')
 const PublicController = () => import('#controllers/public_controller')
@@ -59,6 +60,11 @@ router
 
     // SSE
     router.get('/stream', [StreamsController, 'stream'])
+
+    router.get('/cron', [CronSchedulesController, 'index'])
+    router.post('/cron', [CronSchedulesController, 'store'])
+    router.put('/cron/:id', [CronSchedulesController, 'update'])
+    router.delete('/cron/:id', [CronSchedulesController, 'destroy'])
 
     router.get('/migrations', [MigrationsController, 'index'])
     router.post('/migrations', [MigrationsController, 'store'])
