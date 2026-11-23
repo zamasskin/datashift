@@ -33,3 +33,6 @@ coverage
 playwright-report
 test-results
 .playwright-mcp
+
+# Local browser testing credentials
+.codex/test-account.env

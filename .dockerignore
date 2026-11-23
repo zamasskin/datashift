@@ -29,3 +29,6 @@ public/uploads/
 
 # Build frontend assets inside the image; local bundles may be stale.
 public/assets/
+
+# Agent settings and local test credentials
+.codex/
