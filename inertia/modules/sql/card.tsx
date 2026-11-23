@@ -112,7 +112,7 @@ export function SqlCard({
               onSave={onUpdate}
               isLoading={isLoading}
               config={config}
-              saveBtnName={String(t('datasets.sql.card.btnSave', 'Сохранить'))}
+              saveBtnName={String(t('migrations.workflow.apply', 'Применить'))}
             >
               <Button
                 aria-label={String(t('datasets.sql.card.btnSettings', 'Настройки'))}

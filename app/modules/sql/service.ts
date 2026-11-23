@@ -216,9 +216,25 @@ export default class SqlService {
   }
 
   getByPath(obj: Record<string, any>, keyPath: string): any {
-    return keyPath
-      .split('.')
-      .reduce((acc, key) => (acc === null || acc === undefined ? undefined : acc[key]), obj)
+    const parts = keyPath.split('.')
+    let value: any = obj
+    let index = 0
+    while (index < parts.length) {
+      if (value === null || value === undefined) return undefined
+      let found = false
+      // Merged columns contain literal dots; prefer the longest matching key.
+      for (let end = parts.length; end > index; end--) {
+        const key = parts.slice(index, end).join('.')
+        if (Object.prototype.hasOwnProperty.call(value, key)) {
+          value = value[key]
+          index = end
+          found = true
+          break
+        }
+      }
+      if (!found) return undefined
+    }
+    return value
   }
 
   replaceSqlPlaceholders(sql: string, sources: Record<string, any> = {}): PlaceholderResult {
@@ -265,8 +281,14 @@ export default class SqlService {
 
         const name = sql.slice(start, j).trim()
         placeholders.push(name)
-        values.push(this.getByPath(sources, name))
-        out += '?'
+        const value = this.getByPath(sources, name)
+        if (Array.isArray(value) && /\bIN\s*\(\s*$/i.test(out) && /^\s*\)/.test(sql.slice(j + 1))) {
+          out += value.length ? value.map(() => '?').join(', ') : 'SELECT NULL WHERE 1 = 0'
+          values.push(...value)
+        } else {
+          values.push(value)
+          out += '?'
+        }
         i = j + 1
         continue
       }

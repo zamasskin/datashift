@@ -11,6 +11,7 @@ import User from '#models/user'
 import SqlConfigService from '#services/sql_config_service'
 import SqlBuilderConfigService from '#services/sql_builder_config_service'
 import FetchConfigService from '#services/fetchсonfigs'
+import type { FetchConfig } from '#interfaces/fetchсonfigs'
 import { collect } from '../helpers/datasets.js'
 
 test.group('SQL database integration', (group) => {
@@ -58,6 +59,161 @@ test.group('SQL database integration', (group) => {
     return () => rm(dir, { recursive: true, force: true })
   })
 
+  test('three sources merge sequentially, transform and write the final result', async ({
+    assert,
+  }) => {
+    const b = await DataSource.create({
+      name: 'Warehouse',
+      type: 'sqlite',
+      config: { file: join(dir, 'warehouse.db') },
+      userId: source.userId,
+    })
+    const c = await DataSource.create({
+      name: 'Prices',
+      type: 'sqlite',
+      config: { file: join(dir, 'prices.db') },
+      userId: source.userId,
+    })
+    const configs: FetchConfig[] = [
+      {
+        type: 'sql',
+        id: 'products',
+        params: { sourceId: source.id, query: "SELECT 100 AS id, 'Combined' AS name" },
+      },
+      {
+        type: 'sql',
+        id: 'stock',
+        params: { sourceId: b.id, query: 'SELECT 100 AS id, 5 AS stock' },
+      },
+      {
+        type: 'sql',
+        id: 'prices',
+        params: {
+          sourceId: c.id,
+          query: 'SELECT 100 AS id, 250 AS amount UNION ALL SELECT 999 AS id, 999 AS amount',
+        },
+      },
+      {
+        type: 'merge',
+        id: 'with_stock',
+        params: {
+          datasetLeftId: 'products',
+          datasetRightId: 'stock',
+          on: [{ tableColumn: 'products.id', aliasColumn: 'stock.id', operator: '=' }],
+        },
+      },
+      {
+        type: 'merge',
+        id: 'combined',
+        params: {
+          datasetLeftId: 'with_stock',
+          datasetRightId: 'prices',
+          on: [{ tableColumn: 'with_stock.products.id', aliasColumn: 'prices.id', operator: '=' }],
+        },
+      },
+      {
+        type: 'modification',
+        id: 'export',
+        params: {
+          datasetId: 'combined',
+          renameColumns: { 'with_stock.products.name': 'name', 'prices.amount': 'amount' },
+        },
+      },
+    ]
+    const results = await collect(
+      new FetchConfigService(100).execute(configs, [{ dataType: 'params', data: {} }])
+    )
+    assert.lengthOf(results, 1)
+    if (results[0].data.dataType !== 'array_columns') throw new Error('Expected tabular result')
+    assert.equal(results[0].data.data[0].name, 'Combined')
+    assert.equal(results[0].data.data[0].amount, 250)
+    const count = await sql.applySaveMappingToRows(
+      {
+        id: 'export',
+        destinationId: destination.id,
+        table: 'items',
+        strategy: 'insert',
+        savedMapping: [
+          { tableColumn: 'name', resultColumn: 'name' },
+          { tableColumn: 'amount', resultColumn: 'amount' },
+        ],
+        updateOn: [],
+      },
+      results[0].data.data as Record<string, any>[]
+    )
+    assert.equal(count, 1)
+    const saved = await sql.executeSql(
+      'sqlite',
+      destination.config,
+      "SELECT name,amount FROM items WHERE name='Combined'"
+    )
+    assert.deepEqual(saved.rows, [{ name: 'Combined', amount: 250 }])
+  })
+  test('queries after merge and transformation consume the preceding result values', async ({
+    assert,
+  }) => {
+    const configs: FetchConfig[] = [
+      {
+        type: 'sql',
+        id: 'a',
+        params: { sourceId: source.id, query: 'SELECT id FROM items WHERE id IN (1,3)' },
+      },
+      { type: 'sql', id: 'b', params: { sourceId: source.id, query: 'SELECT id FROM items' } },
+      {
+        type: 'merge',
+        id: 'joined',
+        params: {
+          datasetLeftId: 'a',
+          datasetRightId: 'b',
+          on: [{ tableColumn: 'a.id', aliasColumn: 'b.id', operator: '=' }],
+        },
+      },
+      {
+        type: 'sql',
+        id: 'details',
+        inputDatasetId: 'joined',
+        params: {
+          sourceId: source.id,
+          query: 'SELECT id,name FROM items WHERE id IN ({joined.a.id})',
+        },
+      },
+      {
+        type: 'modification',
+        id: 'renamed',
+        params: { datasetId: 'details', renameColumns: { id: 'lookup_id' } },
+      },
+      {
+        type: 'sql_builder',
+        id: 'lookup',
+        inputDatasetId: 'renamed',
+        params: {
+          sourceId: source.id,
+          table: 'items',
+          where: { fields: [{ key: 'items.id', op: 'in', values: ['{renamed.lookup_id}'] }] },
+        },
+      },
+    ]
+    const results = await collect(
+      new FetchConfigService(100).execute(configs, [{ dataType: 'params', data: {} }])
+    )
+    assert.lengthOf(results, 1)
+    if (results[0].data.dataType !== 'array_columns') throw new Error('Expected table')
+    assert.deepEqual(
+      results[0].data.data.map((row) => row.id),
+      [1, 3]
+    )
+    for (const [operator, count] of [
+      ['IN', 0],
+      ['NOT IN', 3],
+    ] as const) {
+      const prepared = sql.replaceSqlPlaceholders(
+        `SELECT id FROM items WHERE id ${operator} ({data.id})`,
+        { data: { id: [] } }
+      )
+      const result = await sql.executeSql('sqlite', source.config, prepared.sql, prepared.values)
+      assert.lengthOf(result.rows, count)
+    }
+  })
   test('executes bound parameters, normalizes semicolons and paginates', async ({ assert }) => {
     const result = await sql.executeSql(
       'sqlite',

@@ -80,6 +80,18 @@ test.group('Scheduler', (group) => {
       Settings.defaultZone = original.zone
     }
   })
+  test('overview next run follows actual interval phase and disappears when disabled', async ({
+    assert,
+  }) => {
+    await scheduler.start()
+    assert.equal(scheduler.getNextRunAt(job.id)?.toISO(), '2026-11-20T12:02:00.000Z')
+    Settings.now = () => Date.parse('2026-11-20T12:03:00Z')
+    assert.equal(scheduler.getNextRunAt(job.id)?.toISO(), '2026-11-20T12:04:00.000Z')
+    job.isActive = false
+    await job.save()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    assert.isNull(scheduler.getNextRunAt(job.id))
+  })
   test('start is idempotent and schedules active migrations', async ({ assert }) => {
     await scheduler.start()
     await scheduler.start()

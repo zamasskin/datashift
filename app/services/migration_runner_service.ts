@@ -92,6 +92,7 @@ export default class MigrationRunnerService {
       }
 
       const saveSummary: Record<string, number> = {}
+      let rowsRead = 0
       const initializedMappings = new Set<SaveMapping>()
 
       for await (const { data, meta } of fetchConfigService.execute(fetchConfigs, initialResults)) {
@@ -101,7 +102,13 @@ export default class MigrationRunnerService {
         }
 
         migrationRun.progress = meta.progressList
-        migrationRun.save()
+        if (data.dataType === 'array_columns') rowsRead += data.data.length
+        migrationRun.metadata = {
+          ...migrationRun.metadata,
+          rowsRead,
+          saveSummary: { ...saveSummary },
+        }
+        await migrationRun.save()
 
         if (data.dataType !== 'array_columns') continue
 
@@ -121,6 +128,12 @@ export default class MigrationRunnerService {
           initializedMappings.add(mapping)
           if (mapping && mapping.id) {
             saveSummary[mapping.id] = (saveSummary[mapping.id] || 0) + count
+            migrationRun.metadata = {
+              ...migrationRun.metadata,
+              rowsRead,
+              saveSummary: { ...saveSummary },
+            }
+            await migrationRun.save()
           }
         }
       }
@@ -146,6 +159,7 @@ export default class MigrationRunnerService {
         return { ok: false, cancelled: true, summary: saveSummary }
       }
 
+      migrationRun.metadata = { ...migrationRun.metadata, rowsRead, saveSummary }
       migrationRun.status = 'success'
       migrationRun.finishedAt = DateTime.now()
       await migrationRun.save()

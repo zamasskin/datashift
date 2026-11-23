@@ -22,6 +22,9 @@ export type DatasetModuleUi = {
     onSave: (config: FetchConfig) => void
   }) => React.ReactNode
   renderEditor: (props: {
+    config?: FetchConfig
+    saveBtnName?: string
+    datasetLabels?: Record<string, string>
     onCloseAutoFocus?: (event: Event) => void
     open: boolean
     suggestions: Record<string, string[]>
@@ -37,28 +40,28 @@ export const datasetModules: DatasetModuleUi[] = [
     labelKey: 'migrations.edit.datasetMenu.sql',
     label: 'SQL запрос',
     renderCard: (p) => <SqlCard {...p} config={p.config as any} onUpdate={p.onSave} />,
-    renderEditor: (p) => <SqlDataset {...p} />,
+    renderEditor: (p) => <SqlDataset {...p} config={p.config as any} />,
   },
   {
     type: 'sql_builder',
     labelKey: 'migrations.edit.datasetMenu.sqlBuilder',
     label: 'Редактор запроса',
     renderCard: (p) => <SqlBuilderCard {...p} config={p.config as any} />,
-    renderEditor: (p) => <SqlBuilderDataset {...p} />,
+    renderEditor: (p) => <SqlBuilderDataset {...p} config={p.config as any} />,
   },
   {
     type: 'merge',
     labelKey: 'migrations.edit.datasetMenu.merge',
     label: 'Объединение',
     renderCard: (p) => <MergeCard {...p} config={p.config as any} />,
-    renderEditor: (p) => <MergeDataset {...p} />,
+    renderEditor: (p) => <MergeDataset {...p} config={p.config as any} />,
   },
   {
     type: 'modification',
     labelKey: 'migrations.edit.datasetMenu.modification',
     label: 'Модификация',
     renderCard: (p) => <ModificationCard {...p} config={p.config as any} />,
-    renderEditor: (p) => <ModificationDataset {...p} />,
+    renderEditor: (p) => <ModificationDataset {...p} config={p.config as any} />,
   },
 ]
 

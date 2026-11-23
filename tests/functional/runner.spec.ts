@@ -97,6 +97,9 @@ test.group('Migration runner', (group) => {
       saveMappings: [{ id: 'a' }, { id: 'b' }] as any,
     })
     assert.deepEqual(result, { ok: true, summary: { a: 1, b: 1 } })
+    const completedRun = await MigrationRun.firstOrFail()
+    assert.equal(completedRun.metadata.rowsRead, 1)
+    assert.deepEqual(completedRun.metadata.saveSummary, { a: 1, b: 1 })
     assert.deepEqual(
       calls.map((c) => c[0]),
       ['a', 'b']

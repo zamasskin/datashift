@@ -65,3 +65,32 @@ for (const mapping of [
     assert.equal(await service.applySaveMappingToRows(mapping, [{ id: 1 }]), 0)
   })
 }
+
+test('SQL reads flattened merged columns and expands IN lists as bound values', ({ assert }) => {
+  const sources = { joined: { 'products.id': [1, 3], 'products.name': ["O'Reilly", 'Other'] } }
+  assert.deepEqual(service.getByPath(sources, 'joined.products.id'), [1, 3])
+  assert.equal(service.getByPath(sources, 'joined.products.id.0'), 1)
+  assert.deepEqual(
+    service.replaceSqlPlaceholders(
+      'SELECT * FROM items WHERE id IN ({joined.products.id}) AND name={joined.products.name.0}',
+      sources
+    ),
+    {
+      sql: 'SELECT * FROM items WHERE id IN (?, ?) AND name=?',
+      values: [1, 3, "O'Reilly"],
+      placeholders: ['joined.products.id', 'joined.products.name.0'],
+    }
+  )
+  assert.deepEqual(
+    service.replaceSqlPlaceholders('SELECT * FROM items WHERE id NOT IN ({data.id})', {
+      data: { id: [] },
+    }).values,
+    []
+  )
+  assert.equal(
+    service.replaceSqlPlaceholders('SELECT * FROM items WHERE id IN ({data.id})', {
+      data: { id: [] },
+    }).sql,
+    'SELECT * FROM items WHERE id IN (SELECT NULL WHERE 1 = 0)'
+  )
+})

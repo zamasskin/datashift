@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
 import User from '#models/user'
 import Migration from '#models/migration'
+import { DateTime } from 'luxon'
 import DataSource from '#models/data_source'
 import MigrationRun from '#models/migration_run'
 import ErrorLog from '#models/error_log'
@@ -239,6 +240,104 @@ test.group('HTTP application', (group) => {
     await client.request('/settings/locale', 'POST', { code: 'unknown' })
     assert.isString((await client.request('/login')).data.props.locale)
   })
+  test('migration overview scopes and paginates history, errors and live runs', async ({
+    assert,
+  }) => {
+    await client.login(admin.email)
+    const create = await client.request('/migrations', 'POST', { name: 'Overview fixture' })
+    const migration = await Migration.firstOrFail()
+    assert.equal(create.headers.get('location'), `/migrations/${migration.id}/edit`)
+    const other = await Migration.create({
+      name: 'Other migration',
+      createdBy: admin.id,
+      isActive: false,
+      fetchConfigs: [],
+      saveMappings: [],
+      params: [],
+    })
+    await MigrationRun.create({
+      migrationId: other.id,
+      trigger: 'manual',
+      status: 'failed',
+      progress: [],
+      error: 'Other error',
+      metadata: {},
+    })
+    for (let i = 0; i < 11; i++)
+      await MigrationRun.create({
+        migrationId: migration.id,
+        trigger: 'manual',
+        status: 'success',
+        progress: [100],
+        metadata: { rowsRead: i },
+        finishedAt: DateTime.now(),
+      })
+    const live = await MigrationRun.create({
+      migrationId: migration.id,
+      trigger: 'manual',
+      status: 'running',
+      progress: [25],
+      metadata: { rowsRead: 3 },
+    })
+    const error = await ErrorLog.create({
+      uuid: randomUUID(),
+      migrationId: migration.id,
+      migrationRunId: live.id,
+      severity: 'error',
+      message: 'Scoped error',
+      status: 'open',
+      occurredAt: DateTime.now(),
+    })
+    const overview = await client.request(`/migrations/${migration.id}`)
+    assert.equal(overview.data.component, 'migrations/show')
+    const props = overview.data.props
+    assert.lengthOf(props.runs.data, 10)
+    assert.equal(props.runs.meta.total, 12)
+    assert.equal(props.latestRun.id, live.id)
+    assert.equal(props.currentRuns[0].progress[0], 25)
+    assert.equal(props.latestError.id, error.id)
+    assert.equal(props.runs.data[0].errorLogs[0].id, error.id)
+    assert.isFalse(props.scheduleInfo.enabled)
+    const older = await client.request(`/migrations/${migration.id}?page=2`)
+    assert.lengthOf(older.data.props.runs.data, 2)
+    assert.equal(older.data.props.latestRun.id, live.id)
+    assert.isTrue(older.data.props.runs.data.every((run: any) => run.migrationId === migration.id))
+    const edit = await client.request(`/migrations/${migration.id}/edit`)
+    assert.equal(edit.data.component, 'migrations/edit')
+    assert.isArray(edit.data.props.dataSources)
+    assert.equal((await client.request('/migrations/9999999')).status, 404)
+  })
+  test('dataset display labels persist without changing stable dependency ids', async ({
+    assert,
+  }) => {
+    await client.login(admin.email)
+    await client.request('/migrations', 'POST', { name: 'Labels fixture' })
+    const migration = await Migration.firstOrFail()
+    await client.request(`/migrations/${migration.id}`, 'PUT', {
+      name: migration.name,
+      isActive: false,
+      params: [],
+      saveMappings: [],
+      fetchConfigs: [
+        {
+          id: 'products',
+          label: 'Товары',
+          type: 'sql',
+          params: { sourceId: 1, query: 'SELECT 1' },
+        },
+        {
+          id: 'lookup',
+          type: 'sql',
+          inputDatasetId: 'products',
+          params: { sourceId: 1, query: 'SELECT 1' },
+        },
+      ],
+    })
+    await migration.refresh()
+    assert.equal(migration.fetchConfigs[0].label, 'Товары')
+    assert.equal(migration.fetchConfigs[0].id, 'products')
+    assert.equal(migration.fetchConfigs[1].inputDatasetId, 'products')
+  })
   test('migration CRUD persists configuration and rejects invalid ids', async ({ assert }) => {
     await client.login(admin.email)
     assert.equal((await client.request('/migrations', 'POST', {})).status, 422)
@@ -247,7 +346,7 @@ test.group('HTTP application', (group) => {
     assert.equal(migration.createdBy, admin.id)
     assert.equal(
       (await client.request(`/migrations/${migration.id}`)).data.component,
-      'migrations/edit'
+      'migrations/show'
     )
     const config = {
       name: 'Updated import',

@@ -7,6 +7,9 @@ import type { DateParamValue, Param } from '#interfaces/params'
 import DataSource from '#models/data_source'
 import DataDestination from '#models/data_destination'
 import Migration from '#models/migration'
+import ErrorLog from '#models/error_log'
+import CronSchedule from '#models/cron_schedule'
+import type CronSchedulerService from '#services/cron_scheduler_service'
 import type { HttpContext } from '@adonisjs/core/http'
 import vine from '@vinejs/vine'
 import { ParamsService } from '#services/params_service'
@@ -67,6 +70,57 @@ export default class MigrationsController {
     })
   }
 
+  async show({ inertia, params, request, i18n }: HttpContext) {
+    const migration = await Migration.findOrFail(params.id)
+    const page = Math.max(1, Math.floor(Number(request.input('page')) || 1))
+    const runs = await MigrationRun.query()
+      .where('migrationId', migration.id)
+      .preload('errorLogs', (query) =>
+        query.select('id', 'migrationRunId', 'message', 'occurredAt')
+      )
+      .orderBy('id', 'desc')
+      .paginate(page, 10)
+    const currentRuns = await MigrationRun.query()
+      .where('migrationId', migration.id)
+      .where('status', 'running')
+      .orderBy('id', 'desc')
+    const latestRun = await MigrationRun.query()
+      .where('migrationId', migration.id)
+      .orderBy('id', 'desc')
+      .first()
+    const latestError = await ErrorLog.query()
+      .where('migrationId', migration.id)
+      .orderBy('id', 'desc')
+      .select('id', 'migrationRunId', 'message', 'occurredAt')
+      .first()
+    const schedules = await CronSchedule.query()
+      .where('migrationId', migration.id)
+      .where('isActive', true)
+    const scheduler = (
+      globalThis as typeof globalThis & { DATASHIFT_CRON_SCHEDULER?: CronSchedulerService }
+    ).DATASHIFT_CRON_SCHEDULER
+    const nextRuns = migration.isActive
+      ? schedules
+          .map((job) => scheduler?.getNextRunAt(job.id))
+          .filter((date) => date !== null && date !== undefined)
+          .sort((a, b) => a.toMillis() - b.toMillis())
+      : []
+    return inertia.render('migrations/show', {
+      migration,
+      runs: runs.serialize(),
+      currentRuns,
+      latestRun,
+      latestError,
+      scheduleInfo: {
+        enabled: migration.isActive && schedules.length > 0,
+        nextRunAt: nextRuns[0]?.toISO() ?? null,
+      },
+      dataSources: await DataSource.query().select('id', 'name'),
+      dataDestinations: await DataDestination.query().select('id', 'name'),
+      pageTitle: i18n.t('migrations.overview.title'),
+    })
+  }
+
   async edit({ inertia, params, i18n }: HttpContext) {
     const dataSources = await DataSource.query().preload('user')
     const migration = await Migration.findOrFail(params.id)
@@ -91,7 +145,7 @@ export default class MigrationsController {
         createdBy: auth.user?.id,
       })
 
-      response.redirect(`/migrations/${migration.id}`)
+      response.redirect(`/migrations/${migration.id}/edit`)
     } else {
       return response.status(422).send({ error: i18n.t('migrations.errors.invalidName') })
     }
@@ -129,7 +183,7 @@ export default class MigrationsController {
       migration.fetchConfigs = fetchConfigs as any
       await migration.save()
 
-      return response.redirect(`/migrations/${migration.id}`)
+      return response.redirect(`/migrations/${migration.id}/edit`)
     } catch (error: any) {
       console.log(error)
       const fieldErrors = this.mapVineErrors(error, i18n)
@@ -353,7 +407,7 @@ export default class MigrationsController {
             id: String(c.id),
             params: { sourceId: Number(c.params?.sourceId), query: String(c.params?.query) },
           }
-          return cfg
+          return { ...cfg, inputDatasetId: c.inputDatasetId ? String(c.inputDatasetId) : undefined }
         }
         case 'sql_builder': {
           const cfg: SqlBuilderConfig = {
@@ -371,7 +425,7 @@ export default class MigrationsController {
               group: Array.isArray(c.params?.group) ? c.params.group : undefined,
             },
           }
-          return cfg
+          return { ...cfg, inputDatasetId: c.inputDatasetId ? String(c.inputDatasetId) : undefined }
         }
         case 'merge': {
           const cfg: MergeConfig = {
@@ -383,7 +437,7 @@ export default class MigrationsController {
               on: Array.isArray(c.params?.on) ? c.params.on : [],
             },
           }
-          return cfg
+          return { ...cfg, inputDatasetId: c.inputDatasetId ? String(c.inputDatasetId) : undefined }
         }
         case 'modification': {
           const cfg: ModificationConfig = {
@@ -399,7 +453,7 @@ export default class MigrationsController {
                   : undefined,
             },
           }
-          return cfg
+          return { ...cfg, inputDatasetId: c.inputDatasetId ? String(c.inputDatasetId) : undefined }
         }
         default:
           throw new Error(`Unknown fetch config type: ${String(c?.type)}`)
@@ -707,6 +761,8 @@ export default class MigrationsController {
       .object({
         id: vine.string(),
         type: vine.enum(['sql', 'sql_builder', 'merge', 'modification']),
+        label: vine.string().trim().maxLength(64).optional(),
+        inputDatasetId: vine.string().trim().optional(),
       })
       .merge(
         vine.group([

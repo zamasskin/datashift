@@ -257,7 +257,7 @@ export function SqlBuilderCard({
               isLoading={isLoading}
               suggestions={suggestions}
               onSave={onSave}
-              saveBtnName={`${t('datasets.sql-builder.saveBtnName', 'Сохранить')}`}
+              saveBtnName={`${t('migrations.workflow.apply', 'Применить')}`}
               config={config}
             >
               <Button

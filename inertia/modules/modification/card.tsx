@@ -138,7 +138,7 @@ export function ModificationCard({
             <Trash />
           </Button>
           <ModificationDataset
-            saveBtnName={String(t('datasets.modification.saveBtnName', 'Сохранить'))}
+            saveBtnName={String(t('migrations.workflow.apply', 'Применить'))}
             config={config}
             suggestions={suggestions}
             isLoading={isLoading}

@@ -33,6 +33,7 @@ export type MappingEditorProps = {
   config?: SaveMapping
   onSave?: (mapping: SaveMapping) => void
   saveBtnName?: string
+  onCancel?: () => void
 }
 
 export function MappingEditor({
@@ -41,6 +42,7 @@ export function MappingEditor({
   resultColumns,
   onSave,
   saveBtnName,
+  onCancel,
 }: MappingEditorProps) {
   const { csrfToken } = usePage().props as any
   const { t } = useI18n()
@@ -223,6 +225,7 @@ export function MappingEditor({
   const handleCancel = () => {
     resetForm()
     setOpen(false)
+    onCancel?.()
   }
 
   return (

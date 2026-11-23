@@ -75,6 +75,29 @@ function nextOccurrence(days: string[], time: string, from: DateTime): DateTime 
 
 export default class CronSchedulerService {
   private timers = new Map<number, TimerHandle>()
+  private nextTicks = new Map<number, { at: number; period: number; config: CronConfig }>()
+
+  getNextRunAt(id: number): DateTime | null {
+    const tick = this.nextTicks.get(id)
+    if (!tick) return null
+    const now = DateTime.local()
+    if (!tick.period && tick.at <= now.toMillis()) return null
+    let at = tick.at
+    if (tick.period && at <= now.toMillis())
+      at += (Math.floor((now.toMillis() - at) / tick.period) + 1) * tick.period
+    let candidate = DateTime.fromMillis(at)
+    if (tick.config.type === 'interval-time') {
+      const limit = now.plus({ days: 8 }).toMillis()
+      while (
+        candidate.toMillis() <= limit &&
+        !isWithinWindow(tick.config.days, tick.config.timeStart, tick.config.timeEnd, candidate)
+      ) {
+        candidate = candidate.plus({ milliseconds: tick.period })
+      }
+      if (candidate.toMillis() > limit) return null
+    }
+    return candidate
+  }
   private runner = new MigrationRunnerService()
   private generations = new Map<number, object>()
   private migrationIds = new Map<number, number>()
@@ -122,6 +145,7 @@ export default class CronSchedulerService {
       clearTimeout(t as any)
     }
     this.timers.clear()
+    this.nextTicks.clear()
     this.configs.clear()
     this.generations.clear()
     this.migrationIds.clear()
@@ -173,6 +197,7 @@ export default class CronSchedulerService {
   }
 
   private cancel(id: number) {
+    this.nextTicks.delete(id)
     this.generations.delete(id)
     this.migrationIds.delete(id)
     this.configs.delete(id)
@@ -228,6 +253,7 @@ export default class CronSchedulerService {
           0,
           nextOccurrence(cfg.days, cfg.time, now).toMillis() - now.toMillis()
         )
+        this.nextTicks.set(id, { at: now.toMillis() + delay, period: 0, config: cfg })
         this.timers.set(
           id,
           setTimeout(async () => {
@@ -243,6 +269,7 @@ export default class CronSchedulerService {
       return
     }
     const period = cfg.type === 'interval' ? toMs(cfg.count, cfg.units) : cfg.timeUnits * 60_000
+    this.nextTicks.set(id, { at: DateTime.local().toMillis() + period, period, config: cfg })
     if (period <= MAX_DELAY_MS) {
       this.timers.set(id, setInterval(tick, period))
       return

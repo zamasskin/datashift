@@ -59,8 +59,10 @@ export function SqlBuilderDataset({ config, ...props }: SqlBuilderProps) {
   const [hawing, setHawing] = useState<WhereData>(config?.params?.hawing || {})
   const [joins, setJoins] = useState<JoinItem[]>(config?.params?.joins || [])
   const [selects, setSelects] = useState<string[]>(config?.params?.selects || [])
-  const [orders, setOrders] = useState<Record<string, 'asc' | 'desc'>[]>([])
-  const [group, setGroup] = useState<string[]>([])
+  const [orders, setOrders] = useState<Record<string, 'asc' | 'desc'>[]>(
+    config?.params?.orders || []
+  )
+  const [group, setGroup] = useState<string[]>(config?.params?.group || [])
 
   const [tables, setTables] = useState<string[]>([])
   const [suggestionKeys, setSuggestionKeys] = useState<string[]>([])

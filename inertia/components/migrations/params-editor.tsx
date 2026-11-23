@@ -121,7 +121,9 @@ export function ParamsEditor({
         </Button>
       </FieldLabel>
       <FieldContent>
-        <ScrollArea className="w-full h-72 overflow-hidden">
+        <ScrollArea
+          className={items.length ? 'w-full h-72 overflow-hidden' : 'w-full overflow-hidden'}
+        >
           <ItemGroup className="gap-2">
             {items.map((item, idx) => {
               const keyTrim = (item.key || '').trim()
@@ -390,7 +392,9 @@ function equalOps(
 
 // Приведение единицы измерения длительности из форматов Moment ('years', 'y', и т.п.)
 // к согласованным единицам, используемым в параметрах миграции ('year', 'month', ...)
-function singularizeDurationUnit(u: DurationInputArg2): 'second' | 'minute' | 'hour' | 'day' | 'week' | 'month' | 'quarter' | 'year' {
+function singularizeDurationUnit(
+  u: DurationInputArg2
+): 'second' | 'minute' | 'hour' | 'day' | 'week' | 'month' | 'quarter' | 'year' {
   switch (u) {
     case 'years':
     case 'year':

@@ -96,7 +96,7 @@ export function MergeCard({ config, isLoading, suggestions, onRemove, onSave }: 
             <Trash />
           </Button>
           <MergeDataset
-            saveBtnName={String(t('datasets.merge.saveBtnName', 'Сохранить'))}
+            saveBtnName={String(t('migrations.workflow.apply', 'Применить'))}
             config={config}
             suggestions={suggestions}
             isLoading={isLoading}

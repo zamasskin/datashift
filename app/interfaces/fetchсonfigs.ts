@@ -3,7 +3,10 @@ import { SqlConfig } from '#interfaces/sql_config'
 import { MergeConfig } from '#interfaces/merge_config'
 import { ModificationConfig } from '#interfaces/modification_config'
 
-export type FetchConfig = SqlConfig | SqlBuilderConfig | MergeConfig | ModificationConfig
+export type FetchConfig = (SqlConfig | SqlBuilderConfig | MergeConfig | ModificationConfig) & {
+  label?: string
+  inputDatasetId?: string
+}
 
 export type ArrayColumnsResult = {
   datasetId: string

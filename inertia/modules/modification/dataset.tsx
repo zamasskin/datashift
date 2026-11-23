@@ -40,6 +40,7 @@ import { useI18n } from '~/hooks/useI18nLocal'
 export type ModificationDatasetProps = {
   children?: React.ReactNode
   saveBtnName?: string
+  datasetLabels?: Record<string, string>
   isLoading?: boolean
   suggestions?: Record<string, string[]>
   config?: ModificationConfig
@@ -63,7 +64,9 @@ export function ModificationDataset(props: ModificationDatasetProps) {
 
   const datasetTitleMap = useMemo(() => {
     const ids = Object.keys(props.suggestions || {}).filter((k) => k && k !== 'params')
-    return Object.fromEntries(ids.map((id) => [id, id]))
+    return Object.fromEntries(
+      ids.map((id) => [id, props.datasetLabels?.[id] ? `${props.datasetLabels[id]} · ${id}` : id])
+    )
   }, [props.suggestions])
 
   const availableColumns = useMemo(() => {

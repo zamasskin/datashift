@@ -102,3 +102,54 @@ for (const missing of ['left', 'right']) {
     )
   })
 }
+
+test('nested merges resolve complete column paths and never match missing fields', async ({
+  assert,
+}) => {
+  const [joined] = await execute(
+    [{ id: 1 }, { id: 2 }],
+    [{ id: 1 }, { id: 2 }],
+    [{ tableColumn: 'left.id', aliasColumn: 'right.id', operator: '=' }]
+  )
+  const configs = {
+    type: 'merge' as const,
+    id: 'all',
+    params: {
+      datasetLeftId: 'joined',
+      datasetRightId: 'third',
+      on: [{ tableColumn: 'joined.left.id', aliasColumn: 'third.id', operator: '=' as const }],
+    },
+  }
+  const [result] = await collect(
+    service.execute(configs, [
+      joined,
+      dataset('third', [
+        { id: 2, name: 'match' },
+        { id: 3, name: 'no match' },
+      ]),
+    ])
+  )
+  assert.deepEqual(result.data, [
+    { 'joined.left.id': 2, 'joined.right.id': 2, 'third.id': 2, 'third.name': 'match' },
+  ])
+  const [missing] = await execute(
+    [{ id: 1 }],
+    [{ id: 1 }],
+    [{ tableColumn: 'missing', aliasColumn: 'also_missing', operator: '=' }]
+  )
+  assert.deepEqual(missing.data, [])
+})
+
+test('missing merge fields are false comparisons without bypassing OR rules', async ({
+  assert,
+}) => {
+  const [result] = await execute(
+    [{ id: 1 }],
+    [{ id: 1 }],
+    [
+      { tableColumn: 'missing', aliasColumn: 'missing', operator: '=' },
+      { tableColumn: 'id', aliasColumn: 'id', operator: '=', cond: 'or' },
+    ]
+  )
+  assert.lengthOf(result.data, 1)
+})

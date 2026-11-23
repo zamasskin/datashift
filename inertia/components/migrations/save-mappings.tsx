@@ -55,13 +55,6 @@ export function SaveMappings({
               'Чтобы настраивать соответствия, добавьте хотя бы один датасет.'
             )}
           </AlertDescription>
-          <div className="col-start-2 mt-2">
-            <a href="/destinations">
-              <Button size="sm" variant="outline">
-                {t('migrations.saveMappings.openConnectionsBtn', 'Открыть подключения')}
-              </Button>
-            </a>
-          </div>
         </Alert>
       )}
 
@@ -103,11 +96,11 @@ export function SaveMappings({
                           <div
                             key={idx}
                             className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs"
-                            title={`${m?.tableColumn || ''} → ${m?.resultColumn || ''}`}
+                            title={`${m?.resultColumn || ''} → ${m?.tableColumn || ''}`}
                           >
-                            <span>{m?.tableColumn || ''}</span>
-                            <span>→</span>
                             <span>{m?.resultColumn || ''}</span>
+                            <span>→</span>
+                            <span>{m?.tableColumn || ''}</span>
                           </div>
                         ))}
                       </div>
@@ -174,7 +167,7 @@ export function SaveMappings({
                         ...saveMappings.slice(0, idx).map((m) => `${m.id}.ID`),
                       ])
                     )}
-                    saveBtnName={t('migrations.edit.buttons.save', 'Сохранить')}
+                    saveBtnName={t('migrations.workflow.apply', 'Применить')}
                     onSave={(updated) => {
                       if (onSave) {
                         const next = saveMappings.map((m) => (m.id === updated.id ? updated : m))

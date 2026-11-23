@@ -33,7 +33,7 @@ export default class MergeConfigService {
 
     for (const lRow of left.data) {
       for (const rRow of right.data) {
-        if (this.isMatch(lRow, rRow, config.params.on)) {
+        if (this.isMatch(lRow, rRow, config.params.on, leftId, rightId)) {
           const merged: Record<string, any> = {}
           for (const key of Object.keys(lRow)) {
             merged[`${leftId}.${key}`] = lRow[key]
@@ -65,15 +65,17 @@ export default class MergeConfigService {
       aliasColumn: string
       operator: '=' | '!=' | '<' | '<=' | '>' | '>='
       cond?: 'and' | 'or'
-    }[]
+    }[],
+    leftId: string,
+    rightId: string
   ) {
     let result: boolean | null = null
     for (const [index, rule] of rules.entries()) {
-      const lKey = this.resolveColumn(rule.tableColumn)
-      const rKey = this.resolveColumn(rule.aliasColumn)
+      const lKey = this.resolveColumn(rule.tableColumn, lRow, leftId)
+      const rKey = this.resolveColumn(rule.aliasColumn, rRow, rightId)
       const lVal = lRow[lKey]
       const rVal = rRow[rKey]
-      const cmp = this.compare(lVal, rVal, rule.operator)
+      const cmp = lKey in lRow && rKey in rRow ? this.compare(lVal, rVal, rule.operator) : false
 
       if (index === 0) {
         result = cmp
@@ -84,13 +86,12 @@ export default class MergeConfigService {
     return Boolean(result)
   }
 
-  private resolveColumn(ref: string) {
+  private resolveColumn(ref: string, row: Record<string, any>, datasetId: string) {
     const trimmed = ref.trim()
-    if (!trimmed) return trimmed
-    const parts = trimmed.split('.')
-    if (parts.length >= 2) {
-      return parts.slice(parts.length - 1)[0]
-    }
+    const prefix = `${datasetId}.`
+    if (trimmed.startsWith(prefix) && trimmed.slice(prefix.length) in row)
+      return trimmed.slice(prefix.length)
+    if (trimmed in row) return trimmed
     return trimmed
   }
 

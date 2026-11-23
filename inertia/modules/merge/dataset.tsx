@@ -31,6 +31,7 @@ import { useI18n } from '~/hooks/useI18nLocal'
 export type MergeDatasetProps = {
   children?: React.ReactNode
   saveBtnName?: string
+  datasetLabels?: Record<string, string>
   config?: MergeConfig
   suggestions?: FetchConfigMeta['suggestions']
   isLoading?: boolean
@@ -52,7 +53,9 @@ export function MergeDataset(props: MergeDatasetProps) {
 
   const datasetTitleMap = useMemo(() => {
     const ids = Object.keys(_.omit(props.suggestions, ['params']))
-    return Object.fromEntries(ids.map((id) => [id, id]))
+    return Object.fromEntries(
+      ids.map((id) => [id, props.datasetLabels?.[id] ? `${props.datasetLabels[id]} · ${id}` : id])
+    )
   }, [props.suggestions])
 
   const [open, setOpen] = useState(false)
@@ -76,8 +79,11 @@ export function MergeDataset(props: MergeDatasetProps) {
   }, [initialConfig?.params?.on])
 
   const bottomRef = useRef<HTMLDivElement | null>(null)
+  const previousRuleCount = useRef(rules.length)
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    if (rules.length > previousRuleCount.current)
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    previousRuleCount.current = rules.length
   }, [rules.length])
 
   const handleSave = () => {
