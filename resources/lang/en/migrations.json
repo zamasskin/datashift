@@ -397,7 +397,6 @@
     "deleteTitle": "Remove nodes from the flow?",
     "deleteHint": "The selected dataset and the dependent nodes listed below will be removed. Changes take effect after saving the migration.",
     "confirmDelete": "Remove listed nodes",
-    "expand": "Expand diagram",
     "queryAfter": "Fetch more data",
     "runAfter": "Run after",
     "independentQuery": "Independent query",
@@ -405,7 +404,6 @@
     "configureNode": "Configure",
     "nodeActions": "Node actions",
     "block": "Node",
-    "resizePreview": "Resize preview",
-    "drawerHint": "Select a node to preview its data. The gear opens settings; the node menu contains queries, merges and transformations."
+    "drawerHint": "The gear opens settings. The node menu contains preview, queries, merges and transformations."
   }
 }

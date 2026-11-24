@@ -5,7 +5,6 @@ import { flowAncestors, flowDependencies, flowDependents } from '#interfaces/fet
 import { Head, Link, router, usePage } from '@inertiajs/react'
 import {
   ArrowLeft,
-  Maximize2,
   ArrowRight,
   GitMerge,
   Plus,
@@ -78,9 +77,8 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
   const [inputDatasetId, setInputDatasetId] = useState('')
   const [revision, setRevision] = useState(0)
   const [paramsOpen, setParamsOpen] = useState(false)
-  const [diagramOpen, setDiagramOpen] = useState(false)
   const [editorOpen, setEditorOpen] = useState(false)
-  const [previewOpen, setPreviewOpen] = useState(true)
+  const [previewOpen, setPreviewOpen] = useState(false)
   const [deleteId, setDeleteId] = useState('')
   const [saveLoading, setSaveLoading] = useState(false)
   const [saveErrors, setSaveErrors] = useState<Record<string, string>>({})
@@ -226,7 +224,6 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
   }, [dataKey, previewId, refresh])
 
   const select = (id: string) => {
-    setPreviewOpen(true)
     setDraft(null)
     setDraftMapping(null)
     setSelected(id)
@@ -243,7 +240,6 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
     select(selectionBeforeDrawer.current)
   }
   const configure = (id: string) => {
-    setDiagramOpen(false)
     selectionBeforeDrawer.current = id
     select(id)
     setEditorOpen(true)
@@ -367,8 +363,10 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
     )
   }
   const nodeAction = (id: string, action: FlowNodeAction) => {
-    setDiagramOpen(false)
-    if (action === 'delete') {
+    if (action === 'preview') {
+      select(id)
+      setPreviewOpen(true)
+    } else if (action === 'delete') {
       if (id.startsWith('destination:')) {
         setSaveMappings((old) => old.filter((item) => `destination:${item.id}` !== id))
         if (selected === id) select('')
@@ -462,24 +460,14 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
             {f('addDestination')}
           </Button>
         </div>
-        <div
-          data-slot="flow-workspace"
-          className="flex h-[max(34rem,calc(100dvh-18rem))] min-w-0 flex-col gap-4"
-        >
-          <Card className="min-h-[220px] min-w-0 flex-1 gap-3 overflow-hidden">
+        <div data-slot="flow-workspace" className="flex min-w-0 flex-col gap-4">
+          <Card className="min-h-[220px] min-w-0 flex-none gap-3 overflow-hidden">
             <CardHeader className="shrink-0">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle>{f('title')}</CardTitle>
-                <Button variant="ghost" size="sm" onClick={() => setDiagramOpen(true)}>
-                  <Maximize2 className="size-4" />
-                  {f('expand')}
-                </Button>
-              </div>
+              <CardTitle>{f('title')}</CardTitle>
               <CardDescription>{f('drawerHint')}</CardDescription>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col">
               <FlowCanvas
-                className="min-h-0 flex-1 max-h-none"
                 configs={fetchConfigs}
                 mappings={saveMappings}
                 selected={selected}
@@ -654,27 +642,6 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
           )}
         </EditorDrawerContent>
       </EditorDrawer>
-      <Dialog open={diagramOpen} onOpenChange={setDiagramOpen}>
-        <DialogContent className="w-[calc(100vw-2rem)] max-w-none sm:max-w-[calc(100vw-4rem)]">
-          <DialogHeader>
-            <DialogTitle>{f('title')}</DialogTitle>
-          </DialogHeader>
-          <FlowCanvas
-            configs={fetchConfigs}
-            mappings={saveMappings}
-            selected={selected}
-            onSelect={(id) => {
-              select(id)
-              setDiagramOpen(false)
-            }}
-            onConfigure={configure}
-            onAction={nodeAction}
-            sources={props.dataSources || []}
-            destinations={props.dataDestinations || []}
-            issues={issues}
-          />
-        </DialogContent>
-      </Dialog>
       <Dialog open={paramsOpen} onOpenChange={setParamsOpen}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>

@@ -36,9 +36,7 @@ test('login opens dashboard and protected pages', async ({ page }) => {
   }
 })
 
-test('full width flow uses drawers, contextual actions and a resizable preview', async ({
-  page,
-}) => {
+test('full width flow uses drawers, contextual actions and a preview dialog', async ({ page }) => {
   await page.route('**/migrations/fetch-config-test', (route) => {
     const configs = route.request().postDataJSON().fetchConfigs
     const id = configs.at(-1)?.id
@@ -105,7 +103,13 @@ test('full width flow uses drawers, contextual actions and a resizable preview',
   expect(seeded.status()).toBe(302)
   await page.reload()
   await page.getByRole('button', { name: 'Выбрать датасет Товары', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('table')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Действия блока Товары', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Предпросмотр блока', exact: true }).click()
   await expect(page.getByRole('cell', { name: 'products', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toBeHidden()
   await page.getByRole('button', { name: 'Действия блока Товары', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Объединить с…', exact: true }).click()
   const inspector = page.getByRole('dialog').locator('[data-slot="inline-editor"]')
@@ -137,20 +141,38 @@ test('full width flow uses drawers, contextual actions and a resizable preview',
   await expect(
     page.getByRole('button', { name: 'Выбрать датасет Товары с остатками', exact: true })
   ).toBeVisible()
-  await page.getByRole('button', { name: 'Развернуть схему', exact: true }).click()
-  await expect(
-    page.getByRole('dialog').getByRole('button', { name: 'Выбрать датасет Товары', exact: true })
-  ).toBeVisible()
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: 'Выбрать датасет Товары', exact: true })
-    .click()
-  await expect(page.getByRole('dialog')).toBeHidden()
-  for (const width of [1280, 390]) {
+  for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     await page.getByRole('button', { name: 'Выбрать датасет Товары', exact: true }).click()
     await page.evaluate('new Promise(requestAnimationFrame)')
     expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true)
+    const products = await page
+      .getByRole('group', { name: 'Блок Товары', exact: true })
+      .boundingBox()
+    const stock = await page.getByRole('group', { name: 'Блок Остатки', exact: true }).boundingBox()
+    const merged = await page
+      .getByRole('group', { name: 'Блок Товары с остатками', exact: true })
+      .boundingBox()
+    expect(merged!.y).toBeGreaterThan(products!.y + products!.height)
+    expect(merged!.y).toBeGreaterThan(stock!.y + stock!.height)
+    expect(
+      await page
+        .getByLabel('Схема потока данных', { exact: true })
+        .evaluate((element) => element.clientHeight)
+    ).toBeGreaterThanOrEqual(200)
+    expect(
+      await page
+        .getByLabel('Схема потока данных', { exact: true })
+        .evaluate(
+          (element) =>
+            element.scrollHeight <= element.clientHeight &&
+            element.scrollWidth <= element.clientWidth
+        )
+    ).toBe(true)
+    if (width < 640) {
+      expect(stock!.x).toBe(products!.x)
+      expect(stock!.y).toBeGreaterThan(products!.y + products!.height)
+    }
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await page.getByRole('button', { name: 'Настроить Товары', exact: true }).click()
     const drawer = page.getByRole('dialog')
@@ -166,19 +188,23 @@ test('full width flow uses drawers, contextual actions and a resizable preview',
     await expect(page.getByLabel('Название датасета')).toHaveValue('Товары')
     await page.keyboard.press('Escape')
     await expect(drawer).toBeHidden()
+    await page.getByRole('button', { name: 'Действия блока Товары', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Предпросмотр блока', exact: true }).click()
+    await expect(drawer.getByRole('heading', { name: 'Предпросмотр блока: Товары' })).toBeVisible()
+    await expect(drawer.getByRole('cell', { name: 'products', exact: true })).toBeVisible()
+    await expect(drawer.getByRole('button', { name: 'Обновить', exact: true })).toBeInViewport()
+    await page.keyboard.press('Escape')
+    await expect(drawer).toBeHidden()
   }
-  const previewToggle = page.getByRole('button', { name: /Предпросмотр блока/ })
-  await previewToggle.click()
-  await expect(previewToggle).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.getByRole('table')).toBeHidden()
   await page.getByRole('button', { name: 'Выбрать датасет Остатки', exact: true }).click()
-  await expect(previewToggle).toHaveAttribute('aria-expanded', 'true')
-  const resize = page.getByRole('separator', { name: 'Изменить высоту предпросмотра' })
-  await resize.focus()
-  await page.keyboard.press('Home')
-  const previousHeight = Number(await resize.getAttribute('aria-valuenow'))
-  await page.keyboard.press('ArrowUp')
-  expect(Number(await resize.getAttribute('aria-valuenow'))).toBeGreaterThan(previousHeight)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Действия блока Остатки', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Предпросмотр блока', exact: true }).click()
+  await expect(page.getByRole('cell', { name: 'stock', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Обновить', exact: true }).click()
+  await expect(page.getByRole('cell', { name: 'stock', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toBeHidden()
 
   await page.getByRole('button', { name: 'Действия блока Товары', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Удалить блок', exact: true }).click()

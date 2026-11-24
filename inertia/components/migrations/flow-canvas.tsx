@@ -1,9 +1,9 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { FetchConfig } from '#interfaces/fetchсonfigs'
 import type { SaveMapping } from '#interfaces/save_mapping'
 import { flowDependencies, flowDependents, flowLevels } from '#interfaces/fetch_flow'
 import {
-  ArrowRight,
+  ArrowDown,
   Database,
   GitMerge,
   SlidersHorizontal,
@@ -11,6 +11,7 @@ import {
   AlertCircle,
   Settings2,
   MoreHorizontal,
+  Eye,
   Trash,
 } from 'lucide-react'
 import {
@@ -26,7 +27,14 @@ import {
 import { cn } from '~/lib/utils'
 import { useI18n } from '~/hooks/useI18nLocal'
 
-export type FlowNodeAction = 'sql' | 'sql_builder' | 'merge' | 'modification' | 'output' | 'delete'
+export type FlowNodeAction =
+  | 'sql'
+  | 'sql_builder'
+  | 'merge'
+  | 'modification'
+  | 'output'
+  | 'delete'
+  | 'preview'
 type Props = {
   configs: FetchConfig[]
   mappings: SaveMapping[]
@@ -54,34 +62,41 @@ export function FlowCanvas({
   const { t } = useI18n()
   const f = (key: string) => t(`migrations.flow.${key}`)
   const viewportRef = useRef<HTMLDivElement>(null)
+  const [viewportWidth, setViewportWidth] = useState(0)
+  useEffect(() => {
+    const viewport = viewportRef.current
+    if (!viewport) return
+    const observer = new ResizeObserver(() => setViewportWidth(viewport.clientWidth))
+    observer.observe(viewport)
+    setViewportWidth(viewport.clientWidth)
+    return () => observer.disconnect()
+  }, [])
   const markerId = useId().replace(/:/g, '')
   const levels = flowLevels(configs)
   const output = configs.at(-1)
-  const positions = new Map<string, { x: number; y: number }>()
-  levels.forEach((level, column) =>
-    level.forEach((index, row) =>
-      positions.set(configs[index].id, { x: column * 284 + 16, y: row * 144 + 16 })
+  const compact = viewportWidth < 640
+  const nodeWidth = compact ? Math.max(160, Math.min(240, viewportWidth - 48)) : 240
+  const rows = [
+    ...levels.map((level) => level.map((index) => configs[index].id)),
+    ...(mappings.length ? [mappings.map((mapping) => `destination:${mapping.id}`)] : []),
+  ]
+  const columns = compact ? 1 : Math.max(1, Math.floor((viewportWidth + 12) / 284))
+  const layout = rows.flatMap((row) =>
+    Array.from({ length: Math.ceil(row.length / columns) }, (_, index) =>
+      row.slice(index * columns, (index + 1) * columns)
     )
   )
-  const destinationColumn = levels.length || 1
-  mappings.forEach((mapping, row) =>
-    positions.set(`destination:${mapping.id}`, {
-      x: destinationColumn * 284 + 16,
-      y: row * 144 + 16,
-    })
-  )
-  useEffect(() => {
-    const viewport = viewportRef.current,
-      position = positions.get(selected)
-    if (viewport && position)
-      viewport.scrollTo({
-        left: Math.max(0, position.x - (viewport.clientWidth - 240) / 2),
-        top: Math.max(0, position.y - 16),
-        behavior: 'smooth',
+  const width = Math.max(viewportWidth, nodeWidth + 48)
+  const height = Math.max(1, layout.length) * 160 - 16
+  const positions = new Map<string, { x: number; y: number }>()
+  layout.forEach((row, index) =>
+    row.forEach((id, column) =>
+      positions.set(id, {
+        x: (width - (row.length * (nodeWidth + 44) - 44)) / 2 + column * (nodeWidth + 44),
+        y: index * 160 + 16,
       })
-  }, [selected, configs, mappings])
-  const width = Math.max(1, destinationColumn + (mappings.length ? 1 : 0)) * 284 + 16
-  const height = Math.max(1, mappings.length, ...levels.map((level) => level.length)) * 144 + 16
+    )
+  )
   const edges = configs.flatMap((config) =>
     flowDependencies(config).map((parent) => ({ from: parent, to: config.id }))
   )
@@ -126,8 +141,7 @@ export function FlowCanvas({
   return (
     <div
       ref={viewportRef}
-      className={cn('overflow-auto rounded-lg border bg-muted/20 max-h-[460px]', className)}
-      tabIndex={0}
+      className={cn('rounded-lg border bg-muted/20', className)}
       aria-label={f('diagram')}
     >
       <div className="relative" style={{ width, height, minWidth: '100%' }}>
@@ -154,14 +168,19 @@ export function FlowCanvas({
             const a = positions.get(from),
               b = positions.get(to)
             if (!a || !b) return null
-            const x = a.x + 240,
-              y = a.y + 56,
-              endX = b.x,
-              endY = b.y + 56
+            const x = a.x + nodeWidth / 2,
+              y = a.y + 112,
+              endX = b.x + nodeWidth / 2,
+              endY = b.y
+            // Route links that skip mobile rows beside the intervening cards.
+            const path =
+              compact && b.y - a.y > 160
+                ? `M ${a.x} ${a.y + 56} H 8 V ${b.y - 16} Q 8 ${b.y - 8}, 16 ${b.y - 8} H ${endX - 8} Q ${endX} ${b.y - 8}, ${endX} ${endY}`
+                : `M ${x} ${y} C ${x} ${y + 24}, ${endX} ${endY - 24}, ${endX} ${endY}`
             return (
               <path
                 key={index}
-                d={`M ${x} ${y} C ${x + 24} ${y}, ${endX - 24} ${endY}, ${endX} ${endY}`}
+                d={path}
                 stroke="currentColor"
                 strokeWidth={1.5}
                 fill="none"
@@ -179,11 +198,11 @@ export function FlowCanvas({
               role="group"
               aria-label={`${f('block')} ${node.name}`}
               className={cn(
-                'absolute h-28 w-60 rounded-xl border bg-card shadow-sm transition-colors hover:border-primary/60',
+                'absolute h-28 rounded-xl border bg-card shadow-sm transition-colors hover:border-primary/60',
                 selected === node.id && 'border-primary ring-1 ring-primary',
                 issues[node.id]?.length && 'border-destructive/60'
               )}
-              style={{ left: pos.x, top: pos.y }}
+              style={{ left: pos.x, top: pos.y, width: nodeWidth }}
             >
               <button
                 type="button"
@@ -208,7 +227,7 @@ export function FlowCanvas({
                 <span className="flex w-full items-center gap-1 pr-6 text-xs text-muted-foreground">
                   {node.isOutput ? (
                     <>
-                      <ArrowRight className="size-3" />
+                      <ArrowDown className="size-3" />
                       {f('output')}
                     </>
                   ) : node.type === 'merge' ? (
@@ -237,6 +256,10 @@ export function FlowCanvas({
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
+                  <DropdownMenuItem onSelect={() => onAction(node.id, 'preview')}>
+                    <Eye />
+                    {f('preview')}
+                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => onConfigure(node.id)}>
                     <Settings2 />
                     {f('configureNode')}
@@ -270,7 +293,7 @@ export function FlowCanvas({
                           disabled={flowDependents(configs, node.id).length > 0}
                           onSelect={() => onAction(node.id, 'output')}
                         >
-                          <ArrowRight />
+                          <ArrowDown />
                           {f('useAsOutput')}
                         </DropdownMenuItem>
                       )}
