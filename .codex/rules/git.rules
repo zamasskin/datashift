@@ -1,0 +1,16 @@
+# Project-local permissions requested by the repository owner.
+prefix_rule(
+    pattern = ["git", "commit"],
+    decision = "allow",
+    justification = "The repository owner allows git commit in this project.",
+    match = ["git commit -m example"],
+    not_match = ["git push", "git reset --hard"],
+)
+
+prefix_rule(
+    pattern = ["git", "diff"],
+    decision = "allow",
+    justification = "The repository owner allows git diff in this project.",
+    match = ["git diff", "git diff --cached", "git diff --check"],
+    not_match = ["git push", "git reset --hard"],
+)

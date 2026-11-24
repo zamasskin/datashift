@@ -1,3 +1,7 @@
+# Allow editing files in this project.
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"
+
 # Playwright MCP access for this project.
 [mcp_servers.playwright]
 command = "npx"
