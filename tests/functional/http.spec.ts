@@ -417,6 +417,78 @@ test.group('HTTP application', (group) => {
     })
     assert.property(invalid.data, 'error')
   })
+  test('function configuration and indexed JSON paths survive save and preview', async ({
+    assert,
+  }) => {
+    await client.login(admin.email)
+    await client.request('/migrations', 'POST', { name: 'Function fixture' })
+    const migration = await Migration.firstOrFail()
+    const fetchConfigs = [
+      {
+        id: 'first',
+        type: 'function',
+        label: 'First block',
+        params: {
+          code: `export async function main() { return { groups: [{ '': [{ id: 1 }] }] }; }`,
+          entrypoint: 'main',
+        },
+      },
+      {
+        id: 'second',
+        type: 'function',
+        params: {
+          code: `return { data: [{ id: getBlock('first').data.groups[0][''][0].id, name: getBlock('first').label }] };`,
+        },
+      },
+      {
+        id: 'joined',
+        type: 'merge',
+        params: {
+          datasetLeftId: 'first',
+          datasetRightId: 'second',
+          leftArrayPath: ['groups', 0, ''],
+          rightArrayPath: [],
+          on: [{ tableColumn: 'id', aliasColumn: 'id', operator: '=' }],
+        },
+      },
+    ]
+    const saved = await client.request(`/migrations/${migration.id}`, 'PUT', {
+      name: migration.name,
+      isActive: false,
+      params: [],
+      saveMappings: [],
+      fetchConfigs,
+    })
+    assert.equal(saved.status, 303, JSON.stringify(saved.data))
+    await migration.refresh()
+    assert.deepEqual(migration.fetchConfigs, fetchConfigs)
+    const preview = await client.request('/migrations/fetch-config-test', 'POST', {
+      fetchConfigs,
+      params: [],
+      includeResults: true,
+    })
+    assert.notProperty(preview.data, 'error')
+    assert.deepEqual(preview.data.data.data, [
+      { 'first.id': 1, 'second.id': 1, 'second.name': 'First block' },
+    ])
+    assert.equal(preview.data.results.first.block.label, 'First block')
+    assert.deepEqual(Object.keys(preview.data.results), ['first', 'second', 'joined'])
+    const broken = await client.request('/migrations/fetch-config-test', 'POST', {
+      fetchConfigs: [{ id: 'f', type: 'function', params: { code: 'return {};' } }],
+      params: [],
+    })
+    assert.include(broken.data.error, 'Function f:')
+    const invalidPath = await client.request('/migrations/fetch-config-test', 'POST', {
+      fetchConfigs: [
+        ...fetchConfigs.slice(0, 2),
+        { ...fetchConfigs[2], params: { ...fetchConfigs[2].params, leftArrayPath: [-1] } },
+      ],
+      params: [],
+    })
+    assert.property(invalidPath.data, 'error')
+    const edit = await client.request(`/migrations/${migration.id}/edit`)
+    assert.include(edit.data.props.functionModules, 'moment')
+  })
   test('stop migration affects only selected trigger and reports absent runs', async ({
     assert,
   }) => {

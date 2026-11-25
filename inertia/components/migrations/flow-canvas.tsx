@@ -5,6 +5,7 @@ import { flowDependencies, flowDependents, flowLevels } from '#interfaces/fetch_
 import {
   ArrowDown,
   Database,
+  Code2,
   GitMerge,
   SlidersHorizontal,
   Upload,
@@ -32,6 +33,7 @@ export type FlowNodeAction =
   | 'sql_builder'
   | 'merge'
   | 'modification'
+  | 'function'
   | 'output'
   | 'delete'
   | 'preview'
@@ -98,14 +100,14 @@ export function FlowCanvas({
     )
   )
   const edges = configs.flatMap((config) =>
-    flowDependencies(config).map((parent) => ({ from: parent, to: config.id }))
+    flowDependencies(config, configs).map((parent) => ({ from: parent, to: config.id }))
   )
   if (output)
     mappings.forEach((mapping) => edges.push({ from: output.id, to: `destination:${mapping.id}` }))
   const nodes = [
     ...configs.map((config) => {
       const sourceId = 'sourceId' in config.params ? config.params.sourceId : null
-      const parents = flowDependencies(config).map(
+      const parents = flowDependencies(config, configs).map(
         (id) => configs.find((item) => item.id === id)?.label || id
       )
       return {
@@ -118,11 +120,13 @@ export function FlowCanvas({
         type: config.type,
         isOutput: output?.id === config.id,
         Icon:
-          config.type === 'merge'
-            ? GitMerge
-            : config.type === 'modification'
-              ? SlidersHorizontal
-              : Database,
+          config.type === 'function'
+            ? Code2
+            : config.type === 'merge'
+              ? GitMerge
+              : config.type === 'modification'
+                ? SlidersHorizontal
+                : Database,
         destination: false,
       }
     }),
@@ -230,6 +234,8 @@ export function FlowCanvas({
                       <ArrowDown className="size-3" />
                       {f('output')}
                     </>
+                  ) : node.type === 'function' ? (
+                    t('functions.name')
                   ) : node.type === 'merge' ? (
                     t('migrations.edit.datasetMenu.merge')
                   ) : (
@@ -283,6 +289,10 @@ export function FlowCanvas({
                       <DropdownMenuItem onSelect={() => onAction(node.id, 'merge')}>
                         <GitMerge />
                         {f('mergeWith')}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => onAction(node.id, 'function')}>
+                        <Code2 />
+                        {t('functions.name')}
                       </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => onAction(node.id, 'modification')}>
                         <SlidersHorizontal />

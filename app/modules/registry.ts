@@ -4,8 +4,16 @@ import SqlBuilderConfigService from '#services/sql_builder_config_service'
 import MergeConfigService from '#services/merge_config_service'
 import ModificationConfigService from '#services/modification_config_service'
 import { sqlSink } from './sql/sink.js'
+import FunctionConfigService from './function/server.js'
 
 const datasets = new Map<string, DatasetModule>([
+  [
+    'function',
+    {
+      type: 'function',
+      execute: (config, inputs) => new FunctionConfigService().execute(config as any, inputs),
+    },
+  ],
   [
     'sql',
     {

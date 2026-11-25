@@ -55,6 +55,8 @@ import {
 import { FlowCanvas, type FlowNodeAction } from '~/components/migrations/flow-canvas'
 import { datasetModules } from '~/modules/registry'
 import { useI18n } from '~/hooks/useI18nLocal'
+import { asTable, isRows } from '#interfaces/json_data'
+import { DEFAULT_FUNCTION_CODE } from '#interfaces/function_config'
 
 type Preview = { key: string; result?: FetchConfigResult; meta?: FetchConfigMeta; error?: string }
 const MigrationEdit = ({ migration }: { migration: Migration }) => {
@@ -62,6 +64,9 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
     csrfToken?: string
     dataSources: { id: number; name: string }[]
     dataDestinations: { id: number; name: string }[]
+    functionModules: string[]
+    functionLibraries: { path: string; content: string }[]
+    functionTypedModules: string[]
   }>()
   const { t } = useI18n()
   const f = (key: string) => t(`migrations.flow.${key}`)
@@ -85,6 +90,8 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
   const [previews, setPreviews] = useState<Record<string, Preview>>({})
   const [loadingId, setLoadingId] = useState('')
   const [refresh, setRefresh] = useState(0)
+  const [refreshingBlocks, setRefreshingBlocks] = useState(false)
+  const [blocksError, setBlocksError] = useState('')
   const [pages, setPages] = useState<Record<string, number>>({})
   const selectionBeforeDrawer = useRef(selected)
   const snapshot = JSON.stringify({ name, isActive, fetchConfigs, saveMappings, params })
@@ -93,7 +100,7 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
   const dataKey = JSON.stringify({ fetchConfigs, params, pages })
   const keyFor = (id: string) =>
     JSON.stringify({
-      configs: flowAncestors(fetchConfigs, id).map(({ label: _label, ...item }) => item),
+      configs: flowAncestors(fetchConfigs, id),
       params,
       pages: flowAncestors(fetchConfigs, id).map((item) => pages[item.id] || 1),
     })
@@ -122,7 +129,9 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
       cached?.result?.dataType === 'array_columns' ? cached.result.meta.columns : fromMeta || []
   }
   const resultColumns =
-    finalPreview?.result?.dataType === 'array_columns' ? finalPreview.result.meta.columns : []
+    finalPreview?.result && isRows(finalPreview.result.data)
+      ? asTable(finalPreview.result).meta.columns
+      : []
   const mappingIndex = mapping ? saveMappings.findIndex((item) => item.id === mapping.id) : -1
   const mappingColumns = [
     ...resultColumns,
@@ -133,7 +142,7 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
   const issues: Record<string, string[]> = {}
   for (const [index, item] of fetchConfigs.entries()) {
     const messages: string[] = []
-    for (const parent of flowDependencies(item)) {
+    for (const parent of flowDependencies(item, fetchConfigs)) {
       if (!fetchConfigs.slice(0, index).some((candidate) => candidate.id === parent))
         messages.push(`${f('missingInput')}: ${parent}`)
     }
@@ -150,6 +159,8 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
     )
       messages.push(f('mergeRequired'))
     if (item.type === 'modification' && !item.params.datasetId) messages.push(f('inputRequired'))
+    if (item.type === 'function' && !item.params.code.trim())
+      messages.push(t('functions.codeRequired'))
     const cached = validPreview(item.id)
     if (cached?.error) messages.push(cached.error)
     issues[item.id] = messages
@@ -261,6 +272,12 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
     if (type === 'sql') next = { type, id: nextId('data'), params: { sourceId, query: '' } }
     else if (type === 'sql_builder')
       next = { type, id: nextId('data'), params: { sourceId, table: '' } }
+    else if (type === 'function')
+      next = {
+        type,
+        id: nextId('function'),
+        params: { code: DEFAULT_FUNCTION_CODE, entrypoint: 'main' },
+      }
     else if (type === 'merge')
       next = {
         type,
@@ -380,6 +397,34 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
     } else add(action, id)
   }
   const module = config && datasetModules.find((item) => item.type === config.type)
+  const loadBlocks = async (id?: string) => {
+    const configs = id ? flowAncestors(fetchConfigs, id) : availableConfigs
+    if (!configs.length) return
+    setRefreshingBlocks(true)
+    setBlocksError('')
+    const keys = Object.fromEntries(configs.map((item) => [item.id, keyFor(item.id)]))
+    try {
+      const response = await fetch('/migrations/fetch-config-test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': props.csrfToken || '' },
+        body: JSON.stringify({ fetchConfigs: configs, params, pages, includeResults: true }),
+      })
+      const json = await response.json()
+      if (!response.ok || json.error) throw new Error(json.error || response.statusText)
+      setPreviews((old) => ({
+        ...old,
+        ...Object.fromEntries(
+          Object.entries((json.results || {}) as Record<string, FetchConfigResult>).map(
+            ([blockId, result]) => [blockId, { key: keys[blockId], result, meta: json.meta }]
+          )
+        ),
+      }))
+    } catch (error) {
+      setBlocksError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setRefreshingBlocks(false)
+    }
+  }
   const title = config?.label || config?.id || mapping?.table || mapping?.id || f('settings')
   return (
     <>
@@ -435,7 +480,7 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {datasetModules
-                .filter((item) => ['sql', 'sql_builder'].includes(item.type))
+                .filter((item) => ['sql', 'sql_builder', 'function'].includes(item.type))
                 .map((item) => (
                   <DropdownMenuItem key={item.type} onSelect={() => add(item.type)}>
                     {t(item.labelKey, item.label)}
@@ -535,7 +580,16 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
         }}
       >
         <EditorDrawerContent
-          className="sm:max-w-[720px]"
+          className={
+            config?.type === 'function' ? 'sm:max-w-[min(1440px,96vw)]' : 'sm:max-w-[720px]'
+          }
+          onEscapeKeyDown={(event) => {
+            if (
+              config?.type === 'function' &&
+              (event.target as HTMLElement)?.closest('.monaco-editor')
+            )
+              event.preventDefault()
+          }}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
             ;(
@@ -602,9 +656,32 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
                 ))}
               </div>
               <InlineEditor onCancel={closeEditor} key={`${config.id}:${revision}`}>
+                {blocksError && (
+                  <p role="alert" className="p-4 text-sm text-destructive">
+                    {blocksError}
+                  </p>
+                )}
                 {module?.renderEditor({
                   config,
                   suggestions,
+                  availableBlocks: availableConfigs.map(({ id, label, type }) => ({
+                    id,
+                    label,
+                    type,
+                  })),
+                  blockResults: Object.fromEntries(
+                    availableConfigs.flatMap((item) => {
+                      const result = validPreview(item.id)?.result
+                      return result ? [[item.id, result]] : []
+                    })
+                  ),
+                  onLoadBlock: (id) => loadBlocks(id),
+                  onRefreshBlocks: () => loadBlocks(),
+                  refreshingBlocks,
+                  functionModules: props.functionModules,
+                  functionLibraries: props.functionLibraries,
+                  functionTypedModules: props.functionTypedModules,
+                  paramTypes: params.map(({ key, type }) => ({ key, type })),
                   datasetLabels: Object.fromEntries(
                     fetchConfigs.map((item) => [item.id, item.label || item.id])
                   ),
@@ -623,6 +700,11 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
                 <p className="text-sm text-muted-foreground">
                   {f('exportFrom')}: {output?.label || output?.id}
                 </p>
+                {preview?.error && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {preview.error}
+                  </p>
+                )}
                 {issues[`destination:${mapping.id}`]?.map((message, index) => (
                   <p key={index} className="text-sm text-destructive">
                     {message}

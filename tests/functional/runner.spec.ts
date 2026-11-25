@@ -207,4 +207,33 @@ test.group('Migration runner', (group) => {
     assert.equal((await MigrationRun.firstOrFail()).status, 'failed')
     assert.include((await ErrorLog.firstOrFail()).message!, 'write failed')
   })
+  test('function rows are written and scalar JSON cannot clear a destination', async ({
+    assert,
+    cleanup,
+  }) => {
+    const original = SqlService.prototype.applySaveMappingToRows
+    const writes: unknown[] = []
+    SqlService.prototype.applySaveMappingToRows = async (_mapping, rows) => {
+      writes.push(rows)
+      return rows.length
+    }
+    cleanup(() => {
+      SqlService.prototype.applySaveMappingToRows = original
+    })
+    const payload = {
+      id: migration.id,
+      trigger: 'manual' as const,
+      params: [],
+      fetchConfigs: [
+        { type: 'function' as const, id: 'f', params: { code: 'return { data: [{ id: 1 }] };' } },
+      ],
+      saveMappings: [{ id: 'target', strategy: 'replace' }] as any,
+    }
+    assert.deepEqual(await runner.run(payload), { ok: true, summary: { target: 1 } })
+    assert.deepEqual(writes, [[{ id: 1 }]])
+    payload.fetchConfigs[0].params.code = 'return { data: { error: true } };'
+    await rejects(() => runner.run(payload), /array of objects/)
+    assert.lengthOf(writes, 1)
+    assert.equal((await MigrationRun.query().orderBy('id', 'desc').firstOrFail()).status, 'failed')
+  })
 })

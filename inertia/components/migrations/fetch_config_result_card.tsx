@@ -2,6 +2,7 @@ import { FetchConfigResult } from '#interfaces/fetchсonfigs'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { Spinner } from '../ui/spinner'
 import { useI18n } from '~/hooks/useI18nLocal'
+import { asTable, isRows } from '#interfaces/json_data'
 
 export type FetchConfigResultProps = {
   result?: FetchConfigResult
@@ -41,6 +42,15 @@ export function FetchConfigResultCard({
 
   if (result && result.dataType === 'array_columns') {
     return <ArrayColumnsResult result={result} scrollClassName={scrollClassName} />
+  }
+  if (result?.dataType === 'json') {
+    if (isRows(result.data))
+      return <ArrayColumnsResult result={asTable(result)} scrollClassName={scrollClassName} />
+    return (
+      <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-words rounded border p-3 text-xs">
+        {JSON.stringify(result.data, null, 2)}
+      </pre>
+    )
   }
 }
 

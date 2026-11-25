@@ -2,7 +2,10 @@ import { getDatasetModule } from '../modules/registry.js'
 import { FetchConfig, FetchConfigMeta, FetchConfigResult } from '#interfaces/fetchсonfigs'
 
 export default class FetchConfigService {
-  constructor(private readonly limit = 100) {}
+  constructor(
+    private readonly limit = 100,
+    private readonly onResult?: (result: FetchConfigResult) => void
+  ) {}
 
   async *execute(
     configList: FetchConfig[],
@@ -16,6 +19,8 @@ export default class FetchConfigService {
 
     const [head, ...tail] = configList
     for await (const data of this.executeOne(head, resultList)) {
+      data.block = { label: head.label, type: head.type }
+      this.onResult?.(data)
       if (tail.length === 0) {
         // Последний конфиг в цепочке — отдаём конечный результат
         yield { data, meta: this.parseMeta([...resultList, data]) }
@@ -49,6 +54,9 @@ export default class FetchConfigService {
 
       if (item.dataType === 'array_columns') {
         suggestions[item.datasetId] = item.meta.columns
+      }
+      if (item.dataType === 'json') {
+        suggestions[item.datasetId] = ['data']
       }
     }
 

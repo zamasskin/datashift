@@ -1,5 +1,6 @@
 import { FetchConfigResult } from '#interfaces/fetchсonfigs'
 import { ModificationConfig } from '#interfaces/modification_config'
+import { asTable } from '#interfaces/json_data'
 
 export default class ModificationConfigService {
   async *execute(
@@ -7,14 +8,15 @@ export default class ModificationConfigService {
     resultList: FetchConfigResult[]
   ): AsyncGenerator<FetchConfigResult> {
     const params = config.params
-    const base = resultList.find(
-      (r) => r.dataType === 'array_columns' && r.datasetId === params.datasetId
+    const input = resultList.find(
+      (r) => r.dataType !== 'params' && r.datasetId === params.datasetId
     )
 
-    if (!base || base.dataType !== 'array_columns') {
+    if (!input) {
       throw new Error(`Dataset not found or invalid: ${params.datasetId}`)
     }
 
+    const base = asTable(input)
     const paramsData = this.getParams(resultList)
 
     // Clone base rows and columns

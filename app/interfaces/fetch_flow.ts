@@ -1,7 +1,11 @@
 import type { FetchConfig } from './fetchсonfigs.js'
 
 /** Dependencies retain execution order; SQL may reference earlier datasets through placeholders. */
-export function flowDependencies(config: FetchConfig): string[] {
+export function flowDependencies(config: FetchConfig, configs: FetchConfig[] = []): string[] {
+  if (config.type === 'function') {
+    const index = configs.findIndex((item) => item.id === config.id)
+    return configs.slice(0, index < 0 ? configs.length : index).map((item) => item.id)
+  }
   if (config.type === 'merge')
     return [...new Set([config.params.datasetLeftId, config.params.datasetRightId].filter(Boolean))]
   if (config.type === 'modification')
@@ -27,7 +31,7 @@ export function flowDependents(configs: FetchConfig[], id: string): FetchConfig[
     for (const config of configs) {
       if (
         !affected.has(config.id) &&
-        flowDependencies(config).some((parent) => affected.has(parent))
+        flowDependencies(config, configs).some((parent) => affected.has(parent))
       ) {
         affected.add(config.id)
         changed = true
@@ -41,7 +45,10 @@ export function flowLevels(configs: FetchConfig[]): number[][] {
   const depths = new Map<string, number>()
   const levels: number[][] = []
   configs.forEach((config, index) => {
-    const depth = Math.max(0, ...flowDependencies(config).map((id) => (depths.get(id) ?? -1) + 1))
+    const depth = Math.max(
+      0,
+      ...flowDependencies(config, configs).map((id) => (depths.get(id) ?? -1) + 1)
+    )
     depths.set(config.id, depth)
     ;(levels[depth] ||= []).push(index)
   })
@@ -55,7 +62,7 @@ export function flowAncestors(configs: FetchConfig[], id: string): FetchConfig[]
     changed = false
     for (const config of configs)
       if (needed.has(config.id)) {
-        for (const parent of flowDependencies(config))
+        for (const parent of flowDependencies(config, configs))
           if (!needed.has(parent)) {
             needed.add(parent)
             changed = true

@@ -1,25 +1,39 @@
 import { FetchConfigResult } from '#interfaces/fetchсonfigs'
 import { MergeConfig } from '#interfaces/merge_config'
+import { asTable } from '#interfaces/json_data'
 
 export default class MergeConfigService {
   async *execute(
     config: MergeConfig,
     resultList: FetchConfigResult[]
   ): AsyncGenerator<FetchConfigResult> {
-    const left = resultList.find(
-      (r) => r.dataType === 'array_columns' && r.datasetId === config.params.datasetLeftId
+    const leftInput = resultList.find(
+      (r) => r.dataType !== 'params' && r.datasetId === config.params.datasetLeftId
     )
-    const right = resultList.find(
-      (r) => r.dataType === 'array_columns' && r.datasetId === config.params.datasetRightId
+    const rightInput = resultList.find(
+      (r) => r.dataType !== 'params' && r.datasetId === config.params.datasetRightId
     )
 
-    if (!left || left.dataType !== 'array_columns') {
+    if (!leftInput) {
       throw new Error(`Left dataset not found or invalid: ${config.params.datasetLeftId}`)
     }
-    if (!right || right.dataType !== 'array_columns') {
+    if (!rightInput) {
       throw new Error(`Right dataset not found or invalid: ${config.params.datasetRightId}`)
     }
 
+    const extract = (
+      input: FetchConfigResult,
+      path: (string | number)[] | undefined,
+      side: string
+    ) => {
+      try {
+        return asTable(input, path)
+      } catch (error) {
+        throw new Error(`${side}: ${(error as Error).message}`)
+      }
+    }
+    const left = extract(leftInput, config.params.leftArrayPath, 'Left')
+    const right = extract(rightInput, config.params.rightArrayPath, 'Right')
     const leftId = left.datasetId
     const rightId = right.datasetId
     const columns = [

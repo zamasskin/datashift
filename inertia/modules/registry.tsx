@@ -7,6 +7,20 @@ import { MergeCard } from './merge/card'
 import { MergeDataset } from './merge/dataset'
 import { ModificationCard } from './modification/card'
 import { ModificationDataset } from './modification/dataset'
+import { FunctionDataset } from './function/dataset'
+import type { FetchConfigResult } from '#interfaces/fetchсonfigs'
+
+export type DatasetEditorData = {
+  availableBlocks?: { id: string; label?: string; type: FetchConfig['type'] }[]
+  blockResults?: Record<string, FetchConfigResult>
+  onLoadBlock?: (id: string) => Promise<void>
+  onRefreshBlocks?: () => Promise<void>
+  refreshingBlocks?: boolean
+  functionModules?: string[]
+  functionLibraries?: { path: string; content: string }[]
+  functionTypedModules?: string[]
+  paramTypes?: { key: string; type: string }[]
+}
 
 export type DatasetModuleUi = {
   type: FetchConfig['type']
@@ -21,20 +35,29 @@ export type DatasetModuleUi = {
     onRemove: (id: string) => void
     onSave: (config: FetchConfig) => void
   }) => React.ReactNode
-  renderEditor: (props: {
-    config?: FetchConfig
-    saveBtnName?: string
-    datasetLabels?: Record<string, string>
-    onCloseAutoFocus?: (event: Event) => void
-    open: boolean
-    suggestions: Record<string, string[]>
-    isLoading: boolean
-    onOpenChange: (open: boolean) => void
-    onSave: (config: FetchConfig) => void
-  }) => React.ReactNode
+  renderEditor: (
+    props: DatasetEditorData & {
+      config?: FetchConfig
+      saveBtnName?: string
+      datasetLabels?: Record<string, string>
+      onCloseAutoFocus?: (event: Event) => void
+      open: boolean
+      suggestions: Record<string, string[]>
+      isLoading: boolean
+      onOpenChange: (open: boolean) => void
+      onSave: (config: FetchConfig) => void
+    }
+  ) => React.ReactNode
 }
 
 export const datasetModules: DatasetModuleUi[] = [
+  {
+    type: 'function',
+    labelKey: 'functions.name',
+    label: 'Функция',
+    renderCard: (p) => <span>{p.config.label || p.config.id}</span>,
+    renderEditor: (p) => <FunctionDataset {...p} config={p.config as any} />,
+  },
   {
     type: 'sql',
     labelKey: 'migrations.edit.datasetMenu.sql',

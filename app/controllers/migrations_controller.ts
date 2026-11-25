@@ -18,6 +18,7 @@ import MigrationRun from '#models/migration_run'
 import MigrationRunnerService, { RunPayload } from '#services/migration_runner_service'
 import logger from '@adonisjs/core/services/logger'
 import app from '@adonisjs/core/services/app'
+import { functionEditorLibraries } from '#services/function_editor_service'
 
 export default class MigrationsController {
   async index({ inertia, request, i18n }: HttpContext) {
@@ -124,11 +125,15 @@ export default class MigrationsController {
   async edit({ inertia, params, i18n }: HttpContext) {
     const dataSources = await DataSource.query().preload('user')
     const migration = await Migration.findOrFail(params.id)
+    const moduleTypes = await functionEditorLibraries(app.config.get('datashift.functions.modules'))
 
     return inertia.render('migrations/edit', {
       migration,
       dataSources,
       dataDestinations: await DataDestination.query().preload('user'),
+      functionModules: app.config.get('datashift.functions.modules'),
+      functionLibraries: moduleTypes.libraries,
+      functionTypedModules: moduleTypes.typedModules,
       pageTitle: i18n.t('migrations.edit.title'),
     })
   }
@@ -174,7 +179,7 @@ export default class MigrationsController {
     }
 
     try {
-      const body = request.all()
+      const body = this.fetchConfigBody(request)
       const data = await schema.validate(body)
 
       // Явно присваиваем поля, чтобы избежать TS-конфликта union по fetchConfigs
@@ -230,10 +235,11 @@ export default class MigrationsController {
           fetchConfigs: vine.array(fetchConfigSchema),
           params: this.makeParamsSchema(),
           pages: vine.record(vine.number()).optional(),
+          includeResults: vine.boolean().optional(),
         })
       )
 
-      const body = request.all()
+      const body = this.fetchConfigBody(request)
       const data = await schema.validate(body)
       const params = this.normalizeParams(data.params)
       const fetchConfigsBase = this.normalizeFetchConfigs(data.fetchConfigs)
@@ -241,7 +247,15 @@ export default class MigrationsController {
 
       const paramsService = new ParamsService()
       const limitPreview = Number(app.config.get('datashift.limitPreview')) || undefined
-      const fetchConfigService = new FetchConfigService(limitPreview)
+      const results: Record<string, FetchConfigResult> = {}
+      const fetchConfigService = new FetchConfigService(
+        limitPreview,
+        data.includeResults
+          ? (result) => {
+              if (result.dataType !== 'params') results[result.datasetId] = result
+            }
+          : undefined
+      )
 
       const paramsSource = paramsService.getSource(params)
       const initialResults: FetchConfigResult[] = [{ dataType: 'params', data: paramsSource }]
@@ -251,11 +265,13 @@ export default class MigrationsController {
 
       // Получаем первый результат конечного конфига через AsyncGenerator.next()
       const generator = fetchConfigService.execute(fetchConfigs, initialResults)
-      const { value, done } = await generator.next()
-      if (done) {
-        return { error: 'Нет данных' }
+      try {
+        const { value, done } = await generator.next()
+        if (done) return { error: 'Нет данных' }
+        return data.includeResults ? { ...value, results } : value
+      } finally {
+        await generator.return(undefined)
       }
-      return value
     } catch (error: any) {
       return { error: error.message }
     }
@@ -272,7 +288,7 @@ export default class MigrationsController {
       })
     )
 
-    const body = request.all()
+    const body = this.fetchConfigBody(request)
     const data = await schema.validate(body)
     const normalized: RunPayload = {
       id: Number(data.id),
@@ -393,21 +409,53 @@ export default class MigrationsController {
     return schema.validate(request.only(['ids']))
   }
 
-  /**
-   * Преобразует (и аффинирует типы) массива конфигов из валидатора
-   * в строго типизированный `FetchConfig[]` (дискриминированный union).
-   */
+  private fetchConfigBody(request: HttpContext['request']) {
+    const body = request.all()
+    // The JSON body parser converts empty strings to null. Empty JSON keys are
+    // valid path segments, so preserve only these arrays from the original body.
+    if (request.is(['json']) && request.raw()) {
+      const raw = JSON.parse(request.raw()!)
+      if (Array.isArray(body.fetchConfigs) && Array.isArray(raw.fetchConfigs)) {
+        body.fetchConfigs = body.fetchConfigs.map((config: any, index: number) => {
+          if (config?.type !== 'merge') return config
+          const params = { ...config.params }
+          for (const key of ['leftArrayPath', 'rightArrayPath']) {
+            if (Object.hasOwn(raw.fetchConfigs[index]?.params || {}, key))
+              params[key] = raw.fetchConfigs[index].params[key]
+          }
+          return { ...config, params }
+        })
+      }
+    }
+    return body
+  }
+
+  /** Normalize validated configurations without losing labels or JSON paths. */
   private normalizeFetchConfigs(items: unknown[]): FetchConfig[] {
     const list = Array.isArray(items) ? (items as any[]) : []
     return list.map((c: any) => {
+      const common = {
+        label: c.label,
+        inputDatasetId: c.inputDatasetId ? String(c.inputDatasetId) : undefined,
+      }
       switch (c?.type as string) {
+        case 'function':
+          return {
+            type: 'function',
+            id: String(c.id),
+            params: {
+              code: String(c.params.code),
+              ...(c.params.entrypoint ? { entrypoint: c.params.entrypoint } : {}),
+            },
+            ...common,
+          }
         case 'sql': {
           const cfg: SqlConfig = {
             type: 'sql',
             id: String(c.id),
             params: { sourceId: Number(c.params?.sourceId), query: String(c.params?.query) },
           }
-          return { ...cfg, inputDatasetId: c.inputDatasetId ? String(c.inputDatasetId) : undefined }
+          return { ...cfg, ...common }
         }
         case 'sql_builder': {
           const cfg: SqlBuilderConfig = {
@@ -425,7 +473,7 @@ export default class MigrationsController {
               group: Array.isArray(c.params?.group) ? c.params.group : undefined,
             },
           }
-          return { ...cfg, inputDatasetId: c.inputDatasetId ? String(c.inputDatasetId) : undefined }
+          return { ...cfg, ...common }
         }
         case 'merge': {
           const cfg: MergeConfig = {
@@ -434,10 +482,12 @@ export default class MigrationsController {
             params: {
               datasetLeftId: String(c.params?.datasetLeftId),
               datasetRightId: String(c.params?.datasetRightId),
+              leftArrayPath: c.params?.leftArrayPath,
+              rightArrayPath: c.params?.rightArrayPath,
               on: Array.isArray(c.params?.on) ? c.params.on : [],
             },
           }
-          return { ...cfg, inputDatasetId: c.inputDatasetId ? String(c.inputDatasetId) : undefined }
+          return { ...cfg, ...common }
         }
         case 'modification': {
           const cfg: ModificationConfig = {
@@ -453,7 +503,7 @@ export default class MigrationsController {
                   : undefined,
             },
           }
-          return { ...cfg, inputDatasetId: c.inputDatasetId ? String(c.inputDatasetId) : undefined }
+          return { ...cfg, ...common }
         }
         default:
           throw new Error(`Unknown fetch config type: ${String(c?.type)}`)
@@ -685,6 +735,28 @@ export default class MigrationsController {
     const mergeParamsSchema = vine.object({
       datasetLeftId: vine.string(),
       datasetRightId: vine.string(),
+      leftArrayPath: vine
+        .array(
+          vine.union([
+            vine.union.if((value) => typeof value === 'string', vine.any()),
+            vine.union.if(
+              (value) => typeof value === 'number',
+              vine.number().withoutDecimals().min(0)
+            ),
+          ])
+        )
+        .optional(),
+      rightArrayPath: vine
+        .array(
+          vine.union([
+            vine.union.if((value) => typeof value === 'string', vine.any()),
+            vine.union.if(
+              (value) => typeof value === 'number',
+              vine.number().withoutDecimals().min(0)
+            ),
+          ])
+        )
+        .optional(),
       on: vine.array(mergeOnSchema),
     })
 
@@ -760,12 +832,18 @@ export default class MigrationsController {
     return vine
       .object({
         id: vine.string(),
-        type: vine.enum(['sql', 'sql_builder', 'merge', 'modification']),
+        type: vine.enum(['sql', 'sql_builder', 'merge', 'modification', 'function']),
         label: vine.string().trim().maxLength(64).optional(),
         inputDatasetId: vine.string().trim().optional(),
       })
       .merge(
         vine.group([
+          vine.group.if((data) => data.type === 'function', {
+            params: vine.object({
+              code: vine.string().minLength(1).maxLength(1_000_000),
+              entrypoint: vine.enum(['main']).optional(),
+            }),
+          }),
           vine.group.if((data) => data.type === 'sql', {
             params: sqlParamsSchema,
           }),

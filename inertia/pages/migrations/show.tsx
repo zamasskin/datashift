@@ -398,9 +398,11 @@ function MigrationOverview({
                   {migration.fetchConfigs.map((config) => (
                     <li className="break-words" key={config.id}>
                       {config.label || config.id} ·{' '}
-                      {t(
-                        `migrations.edit.datasetMenu.${{ sql: 'sql', sql_builder: 'sqlBuilder', merge: 'merge', modification: 'modification' }[config.type]}`
-                      )}
+                      {config.type === 'function'
+                        ? t('functions.name')
+                        : t(
+                            `migrations.edit.datasetMenu.${{ sql: 'sql', sql_builder: 'sqlBuilder', merge: 'merge', modification: 'modification' }[config.type]}`
+                          )}
                     </li>
                   ))}
                 </ol>

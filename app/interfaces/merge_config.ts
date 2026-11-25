@@ -11,6 +11,8 @@ export type MergeConfig = {
   params: {
     datasetLeftId: string
     datasetRightId: string
+    leftArrayPath?: (string | number)[]
+    rightArrayPath?: (string | number)[]
     on: MergeOn[]
   }
 }

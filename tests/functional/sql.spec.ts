@@ -411,7 +411,11 @@ test.group('SQL database integration', (group) => {
     test(`${kind} streams all pages with progress`, async ({ assert }) => {
       const result = await collect(service().execute(config(), []))
       assert.deepEqual(
-        result.map((r) => [r.data.length, r.progress, r.count]),
+        result.map((r) => [
+          r.dataType === 'array_columns' ? r.data.length : -1,
+          r.progress,
+          r.count,
+        ]),
         [
           [2, 50, 2],
           [1, 100, 2],
@@ -504,7 +508,9 @@ test.group('SQL database integration', (group) => {
       )
     )
     assert.deepEqual(
-      results.map((r) => r.data.data.map((row: any) => row.double)),
+      results.map((r) =>
+        r.data.dataType === 'array_columns' ? r.data.data.map((row: any) => row.double) : []
+      ),
       [[20, 40], [60]]
     )
     assert.deepEqual(

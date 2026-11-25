@@ -304,6 +304,9 @@ export default class SqlService {
     const result: Record<string, any> = {}
     for (const resultItem of resultList) {
       switch (resultItem.dataType) {
+        case 'json':
+          result[resultItem.datasetId] = { data: resultItem.data }
+          break
         case 'params':
           result['params'] = this.getSourceFromParams(resultItem)
           break

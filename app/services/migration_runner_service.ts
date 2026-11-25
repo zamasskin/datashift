@@ -13,6 +13,7 @@ import { randomUUID, createHash } from 'node:crypto'
 import logger from '@adonisjs/core/services/logger'
 import EventLog from '#models/event'
 import { EventCreate } from '#events/event'
+import { asTable, isRows } from '#interfaces/json_data'
 
 type TriggerType = 'manual' | 'cron' | 'api' | 'resume'
 
@@ -102,7 +103,13 @@ export default class MigrationRunnerService {
         }
 
         migrationRun.progress = meta.progressList
-        if (data.dataType === 'array_columns') rowsRead += data.data.length
+        const table =
+          data.dataType === 'array_columns'
+            ? data
+            : data.dataType === 'json' && (isRows(data.data) || saveMappings.length)
+              ? asTable(data)
+              : undefined
+        if (table) rowsRead += table.data.length
         migrationRun.metadata = {
           ...migrationRun.metadata,
           rowsRead,
@@ -110,10 +117,10 @@ export default class MigrationRunnerService {
         }
         await migrationRun.save()
 
-        if (data.dataType !== 'array_columns') continue
+        if (!table) continue
 
         const mappings: any[] = Array.isArray(saveMappings) ? saveMappings : []
-        const rows: Record<string, any>[] = Array.isArray(data.data) ? data.data : []
+        const rows: Record<string, any>[] = table.data
 
         for (const mapping of mappings) {
           await migrationRun.refresh()

@@ -27,8 +27,11 @@ import { MergeConfig, MergeOn } from '#interfaces/merge_config'
 import { FetchConfigMeta } from '#interfaces/fetchсonfigs'
 import _ from 'lodash'
 import { useI18n } from '~/hooks/useI18nLocal'
+import type { DatasetEditorData } from '../registry'
+import { JsonArrayPicker } from '~/components/migrations/json-array-picker'
+import { asTable, isRows, valueAtPath, type JsonPath } from '#interfaces/json_data'
 
-export type MergeDatasetProps = {
+export type MergeDatasetProps = DatasetEditorData & {
   children?: React.ReactNode
   saveBtnName?: string
   datasetLabels?: Record<string, string>
@@ -62,6 +65,16 @@ export function MergeDataset(props: MergeDatasetProps) {
   const initialConfig = props.config
   const [datasetLeftId, setDatasetLeftId] = useState(initialConfig?.params?.datasetLeftId || '')
   const [datasetRightId, setDatasetRightId] = useState(initialConfig?.params?.datasetRightId || '')
+  const [leftArrayPath, setLeftArrayPath] = useState<JsonPath | undefined>(
+    initialConfig?.params.leftArrayPath
+  )
+  const [rightArrayPath, setRightArrayPath] = useState<JsonPath | undefined>(
+    initialConfig?.params.rightArrayPath
+  )
+  useEffect(() => {
+    setLeftArrayPath(initialConfig?.params.leftArrayPath)
+    setRightArrayPath(initialConfig?.params.rightArrayPath)
+  }, [initialConfig])
   const [rules, setRules] = useState<MergeOn[]>(
     initialConfig?.params?.on?.length ? initialConfig.params.on : []
   )
@@ -91,6 +104,8 @@ export function MergeDataset(props: MergeDatasetProps) {
       const params = {
         datasetLeftId: datasetLeftId.trim(),
         datasetRightId: datasetRightId.trim(),
+        leftArrayPath,
+        rightArrayPath,
         on: rules.map((r) => ({
           tableColumn: r.tableColumn.trim(),
           aliasColumn: r.aliasColumn.trim(),
@@ -117,11 +132,47 @@ export function MergeDataset(props: MergeDatasetProps) {
   }
 
   const suggestionsCombined = useMemo(() => {
-    const left = (props.suggestions?.[datasetLeftId] || []).map((c) => `${datasetLeftId}.${c}`)
-    const right = (props.suggestions?.[datasetRightId] || []).map((c) => `${datasetRightId}.${c}`)
+    const columns = (id: string, path?: JsonPath) => {
+      const result = props.blockResults?.[id]
+      if (!result) return path === undefined ? props.suggestions?.[id] || [] : []
+      try {
+        return asTable(result, path).meta.columns
+      } catch {
+        return []
+      }
+    }
+    const left = columns(datasetLeftId, leftArrayPath).map((c) => `${datasetLeftId}.${c}`)
+    const right = columns(datasetRightId, rightArrayPath).map((c) => `${datasetRightId}.${c}`)
     const merged = [...left, ...right].filter((s) => s && !s.startsWith('.'))
     return Array.from(new Set(merged))
-  }, [props.suggestions, datasetLeftId, datasetRightId])
+  }, [
+    props.suggestions,
+    props.blockResults,
+    datasetLeftId,
+    datasetRightId,
+    leftArrayPath,
+    rightArrayPath,
+  ])
+  const inputValid = (id: string, path?: JsonPath) => {
+    if (!id) return false
+    const result = props.blockResults?.[id]
+    if (result) return isRows(valueAtPath(result.data, path || []))
+    return (
+      path !== undefined ||
+      props.availableBlocks?.find((block) => block.id === id)?.type !== 'function'
+    )
+  }
+  const columnMissing = (id: string, path: JsonPath | undefined, ref: string) => {
+    const result = props.blockResults?.[id]
+    if (!result || !inputValid(id, path) || !ref.trim()) return false
+    const columns = asTable(result, path).meta.columns
+    return !columns.some((column) => ref.trim() === column || ref.trim() === `${id}.${column}`)
+  }
+  const missingColumns = rules.some(
+    (rule) =>
+      columnMissing(datasetLeftId, leftArrayPath, rule.tableColumn) ||
+      columnMissing(datasetRightId, rightArrayPath, rule.aliasColumn)
+  )
 
   return (
     <EditorDrawer open={props.open ?? open} onOpenChange={props.onOpenChange || setOpen}>
@@ -148,7 +199,14 @@ export function MergeDataset(props: MergeDatasetProps) {
                     <FieldLabel>
                       {String(t('datasets.merge.card.leftDatasetLabel', 'Левый датасет'))}
                     </FieldLabel>
-                    <Select value={datasetLeftId} onValueChange={setDatasetLeftId}>
+                    <Select
+                      value={datasetLeftId}
+                      onValueChange={(id) => {
+                        setDatasetLeftId(id)
+                        setLeftArrayPath(undefined)
+                        setRules((old) => old.map((rule) => ({ ...rule, tableColumn: '' })))
+                      }}
+                    >
                       <SelectTrigger
                         className="min-w-40 h-8"
                         title={String(t('datasets.merge.card.leftDatasetLabel', 'Левый датасет'))}
@@ -173,13 +231,33 @@ export function MergeDataset(props: MergeDatasetProps) {
                         )}
                       </SelectContent>
                     </Select>
+                    {datasetLeftId && props.onLoadBlock && (
+                      <JsonArrayPicker
+                        key={datasetLeftId}
+                        result={props.blockResults?.[datasetLeftId]}
+                        path={leftArrayPath}
+                        loading={props.refreshingBlocks}
+                        onLoad={() => props.onLoadBlock?.(datasetLeftId)}
+                        onChange={(path) => {
+                          setLeftArrayPath(path)
+                          setRules((old) => old.map((rule) => ({ ...rule, tableColumn: '' })))
+                        }}
+                      />
+                    )}
                   </Field>
 
                   <Field>
                     <FieldLabel>
                       {String(t('datasets.merge.card.rightDatasetLabel', 'Правый датасет'))}
                     </FieldLabel>
-                    <Select value={datasetRightId} onValueChange={setDatasetRightId}>
+                    <Select
+                      value={datasetRightId}
+                      onValueChange={(id) => {
+                        setDatasetRightId(id)
+                        setRightArrayPath(undefined)
+                        setRules((old) => old.map((rule) => ({ ...rule, aliasColumn: '' })))
+                      }}
+                    >
                       <SelectTrigger
                         className="min-w-40 h-8"
                         title={String(t('datasets.merge.card.rightDatasetLabel', 'Правый датасет'))}
@@ -204,12 +282,30 @@ export function MergeDataset(props: MergeDatasetProps) {
                         )}
                       </SelectContent>
                     </Select>
+                    {datasetRightId && props.onLoadBlock && (
+                      <JsonArrayPicker
+                        key={datasetRightId}
+                        result={props.blockResults?.[datasetRightId]}
+                        path={rightArrayPath}
+                        loading={props.refreshingBlocks}
+                        onLoad={() => props.onLoadBlock?.(datasetRightId)}
+                        onChange={(path) => {
+                          setRightArrayPath(path)
+                          setRules((old) => old.map((rule) => ({ ...rule, aliasColumn: '' })))
+                        }}
+                      />
+                    )}
                   </Field>
                 </div>
               </ItemContent>
             </Item>
 
             {/* Правила соответствия полей */}
+            {missingColumns && (
+              <p role="alert" className="text-sm text-destructive">
+                {t('functions.columnsChanged')}
+              </p>
+            )}
             <div className="space-y-2">
               <ScrollArea className="max-h-72 max-w-full overflow-scroll">
                 <div className="space-y-2">
@@ -340,7 +436,13 @@ export function MergeDataset(props: MergeDatasetProps) {
           <EditorDrawerClose asChild>
             <Button variant="outline">{String(t('datasets.merge.closeBtnName', 'Закрыть'))}</Button>
           </EditorDrawerClose>
-          <Button onClick={handleSave}>
+          <Button
+            onClick={handleSave}
+            disabled={
+              !inputValid(datasetLeftId, leftArrayPath) ||
+              !inputValid(datasetRightId, rightArrayPath)
+            }
+          >
             {props.saveBtnName || String(t('datasets.merge.saveBtnName', 'Сохранить'))}
           </Button>
         </EditorDrawerFooter>

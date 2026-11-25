@@ -19,6 +19,47 @@ DataShift is a Node.js + React + Vite application for configuring and monitoring
 
 When upgrading from shared connections, run `node ace migration:run` before starting the new version. The split migration copies existing connections to destinations with the same IDs and updates saved write mappings. Read configurations retain their source IDs. SQLite files are shared initially; deleting one connection preserves a file still referenced by another connection.
 
+## JavaScript functions
+
+Add a **Function** block to run JavaScript with `async/await` and `fetch`.
+Define `export async function main()` (or `function main()`). Its return value
+is the JSON result directly; no `{ data: ... }` wrapper is required.
+`getBlock("id")` returns a previous
+block's `{ id, label, type, data }`; `datasets["id"]` returns its data directly.
+Every preceding block is a dependency. SQL sources are provided as the current
+batch of rows, not all pages combined. Use **Refresh previous block data** in
+the editor to populate field completion from previews.
+
+```js
+export async function main() {
+  const rows = getBlock('products').data
+  return rows.filter((row) => row.active)
+}
+```
+
+Object arrays can be merged, modified and written to destinations. In Merge,
+expand the JSON tree to select a nested array, including paths through array
+elements such as `data.groups[0].items`. Numeric indexes select that exact
+element on every run; they do not collect arrays from all elements.
+
+The editor uses Monaco with JavaScript diagnostics, formatting, signature help
+and completion inferred from previous results. The data browser inserts field
+references at the cursor. Declarations bundled with allowed npm packages are
+loaded for module completion. Existing function bodies remain executable;
+opening and saving one in the editor converts it to `main` without changing
+its result.
+
+Use `await loadModule('moment')` for installed, allowed npm packages. To add a
+package, run `npm install --save <package>`, commit both package manifests, add
+its name to `functions.modules` in `config/datashift.ts`, then rebuild Docker
+with `sh scripts/docker.sh`. ESM named exports and CommonJS default exports
+are supported. Only production dependencies are installed in the Docker image.
+
+Functions run in fresh Node.js processes with a 30-second deadline, a 128 MiB
+V8 heap limit and a 10 MiB input/result transfer limit, configurable in
+`config/datashift.ts`. Code has the application's container permissions;
+this feature is intended for trusted authors, not as a security sandbox.
+
 ## Planned Connectors
 
 - REST API
