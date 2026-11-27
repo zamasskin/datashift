@@ -1,21 +1,11 @@
-import SqlConfigService from '#services/sql_config_service'
-import SqlBuilderConfigService from '#services/sql_builder_config_service'
-import MergeConfigService from '#services/merge_config_service'
-import ModificationConfigService from '#services/modification_config_service'
+import { getDatasetModule } from '../modules/registry.js'
 import { FetchConfig, FetchConfigMeta, FetchConfigResult } from '#interfaces/fetchсonfigs'
 
 export default class FetchConfigService {
-  private sqlConfig: SqlConfigService
-  private sqlBuilderConfig: SqlBuilderConfigService
-  private mergeConfig: MergeConfigService
-  private modificationConfig: ModificationConfigService
-
-  constructor(limit = 100) {
-    this.sqlConfig = new SqlConfigService(limit)
-    this.sqlBuilderConfig = new SqlBuilderConfigService(limit)
-    this.mergeConfig = new MergeConfigService()
-    this.modificationConfig = new ModificationConfigService()
-  }
+  constructor(
+    private readonly limit = 100,
+    private readonly onResult?: (result: FetchConfigResult) => void
+  ) {}
 
   async *execute(
     configList: FetchConfig[],
@@ -29,6 +19,8 @@ export default class FetchConfigService {
 
     const [head, ...tail] = configList
     for await (const data of this.executeOne(head, resultList)) {
+      data.block = { label: head.label, type: head.type }
+      this.onResult?.(data)
       if (tail.length === 0) {
         // Последний конфиг в цепочке — отдаём конечный результат
         yield { data, meta: this.parseMeta([...resultList, data]) }
@@ -45,18 +37,7 @@ export default class FetchConfigService {
     config: FetchConfig,
     lastData: FetchConfigResult[]
   ): AsyncGenerator<FetchConfigResult> {
-    switch (config.type) {
-      case 'sql':
-        return this.sqlConfig.execute(config as any, lastData)
-      case 'sql_builder':
-        return this.sqlBuilderConfig.execute(config as any, lastData)
-      case 'merge':
-        return this.mergeConfig.execute(config as any, lastData)
-      case 'modification':
-        return this.modificationConfig.execute(config as any, lastData)
-      default:
-        throw new Error(`Unsupported fetch config type: ${(config as FetchConfig).type}`)
-    }
+    return getDatasetModule(config.type).execute(config, lastData, this.limit)
   }
 
   private parseMeta(resultList: FetchConfigResult[]): FetchConfigMeta {
@@ -73,6 +54,9 @@ export default class FetchConfigService {
 
       if (item.dataType === 'array_columns') {
         suggestions[item.datasetId] = item.meta.columns
+      }
+      if (item.dataType === 'json') {
+        suggestions[item.datasetId] = ['data']
       }
     }
 

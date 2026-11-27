@@ -42,6 +42,8 @@ router.use([
   // Perform a silent auth check on every routed request, so ctx.auth.user is populated
   () => import('#middleware/silent_auth_middleware'),
   () => import('#middleware/detect_user_locale_middleware'),
+  // Redirect to /setup when there are no users in DB
+  () => import('#middleware/bootstrap_middleware'),
 ])
 
 /**

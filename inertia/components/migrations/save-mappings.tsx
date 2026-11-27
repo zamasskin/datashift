@@ -23,30 +23,26 @@ export function SaveMappings({
   onSave?: (mapping: SaveMapping[]) => void
 }) {
   const { t } = useI18n()
-  if (error) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle className="text-destructive">
-          {t('migrations.saveMappings.error', 'Ошибка')}
-        </AlertTitle>
-        <AlertDescription className="text-destructive">
-          <pre className="whitespace-pre-wrap break-words max-h-48 overflow-auto">{error}</pre>
-        </AlertDescription>
-      </Alert>
-    )
-  }
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Spinner />
-        {t('migrations.saveMappings.loading', 'Загрузка…')}
-      </div>
-    )
-  }
+  const previewError = error ? (
+    <Alert variant="destructive">
+      <AlertTitle className="text-destructive">
+        {t('migrations.saveMappings.error', 'Ошибка')}
+      </AlertTitle>
+      <AlertDescription className="text-destructive">
+        <pre className="whitespace-pre-wrap break-words max-h-48 overflow-auto">{error}</pre>
+      </AlertDescription>
+    </Alert>
+  ) : null
 
   return (
     <>
+      {previewError}
+      {isLoading && (
+        <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Spinner />
+          {t('migrations.saveMappings.loading', 'Загрузка…')}
+        </div>
+      )}
       {fetchConfigsLength === 0 && (
         <Alert>
           <FileWarning />
@@ -59,13 +55,6 @@ export function SaveMappings({
               'Чтобы настраивать соответствия, добавьте хотя бы один датасет.'
             )}
           </AlertDescription>
-          <div className="col-start-2 mt-2">
-            <a href="/sources">
-              <Button size="sm" variant="outline">
-                {t('migrations.saveMappings.openConnectionsBtn', 'Открыть подключения')}
-              </Button>
-            </a>
-          </div>
         </Alert>
       )}
 
@@ -76,12 +65,26 @@ export function SaveMappings({
               <ItemContent>
                 <div className="space-y-2 p-1">
                   <div className="text-sm text-muted-foreground">
-                    {t('migrations.saveMappings.idPrefix', 'ID:')} {mapping.id} · {t(
-                      'migrations.saveMappings.sourcePrefix',
-                      'Подключение:'
-                    )}{' '}
-                    {mapping.sourceId}
+                    {t('migrations.saveMappings.idPrefix', 'ID:')} {mapping.id} ·{' '}
+                    {t('migrations.saveMappings.destinationPrefix', 'Приёмник:')}{' '}
+                    {mapping.destinationId}
                   </div>
+
+                  <div className="text-sm">
+                    {t('migrations.mappingEditor.strategyLabel', 'Стратегия выгрузки')}:{' '}
+                    {t(
+                      `migrations.mappingEditor.strategies.${mapping.strategy ?? (mapping.updateOn?.length ? 'upsert' : 'insert')}`,
+                      mapping.strategy ?? (mapping.updateOn?.length ? 'upsert' : 'insert')
+                    )}
+                  </div>
+                  {(mapping.strategy === undefined ||
+                    ['upsert', 'update'].includes(mapping.strategy)) && (
+                    <div className="text-sm text-muted-foreground">
+                      {t('migrations.mappingEditor.updateColumns', 'Поля для обновления')}:{' '}
+                      {mapping.updateColumns?.join(', ') ??
+                        t('migrations.mappingEditor.allColumns', 'Все поля из соответствий')}
+                    </div>
+                  )}
 
                   <div className="space-y-1">
                     <div className="font-medium">
@@ -93,11 +96,11 @@ export function SaveMappings({
                           <div
                             key={idx}
                             className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs"
-                            title={`${m?.tableColumn || ''} → ${m?.resultColumn || ''}`}
+                            title={`${m?.resultColumn || ''} → ${m?.tableColumn || ''}`}
                           >
-                            <span>{m?.tableColumn || ''}</span>
-                            <span>→</span>
                             <span>{m?.resultColumn || ''}</span>
+                            <span>→</span>
+                            <span>{m?.tableColumn || ''}</span>
                           </div>
                         ))}
                       </div>
@@ -108,38 +111,42 @@ export function SaveMappings({
                     )}
                   </div>
 
-                  <div className="space-y-1">
-                    <div className="font-medium">
-                      {t('migrations.mappingEditor.updateTitle', 'Условия обновления')}
+                  {(mapping.strategy === undefined ||
+                    ['upsert', 'update'].includes(mapping.strategy)) && (
+                    <div className="space-y-1">
+                      <div className="font-medium">
+                        {t('migrations.mappingEditor.updateTitle', 'Условия обновления')}
+                      </div>
+                      {mapping.updateOn?.length ? (
+                        <div className="flex flex-wrap gap-2">
+                          {mapping.updateOn.map((u: any, idx: number) => (
+                            <div
+                              key={idx}
+                              className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs"
+                              title={`${u?.tableColumn || ''} ${u?.operator || ''} ${u?.aliasColumn || ''}${u?.cond ? ` (${u?.cond})` : ''}`}
+                            >
+                              <span>{u?.tableColumn || ''}</span>
+                              <span>{u?.operator || ''}</span>
+                              <span>{u?.aliasColumn || ''}</span>
+                              {idx > 0 && u?.cond && (
+                                <span className="ml-1 text-muted-foreground">({u?.cond})</span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="text-sm text-muted-foreground">
+                          {t('migrations.mappingEditor.noConditions', 'Нет условий')}
+                        </div>
+                      )}
                     </div>
-                    {mapping.updateOn?.length ? (
-                      <div className="flex flex-wrap gap-2">
-                        {mapping.updateOn.map((u: any, idx: number) => (
-                          <div
-                            key={idx}
-                            className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs"
-                            title={`${u?.tableColumn || ''} ${u?.operator || ''} ${u?.aliasColumn || ''}${u?.cond ? ` (${u?.cond})` : ''}`}
-                          >
-                            <span>{u?.tableColumn || ''}</span>
-                            <span>{u?.operator || ''}</span>
-                            <span>{u?.aliasColumn || ''}</span>
-                            {idx > 0 && u?.cond && (
-                              <span className="ml-1 text-muted-foreground">({u?.cond})</span>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="text-sm text-muted-foreground">
-                        {t('migrations.mappingEditor.noConditions', 'Нет условий')}
-                      </div>
-                    )}
-                  </div>
+                  )}
                 </div>
               </ItemContent>
               <ItemFooter>
                 <div className="flex items-center gap-2 ml-auto">
                   <Button
+                    aria-label={t('migrations.edit.buttons.delete', 'Удалить')}
                     variant="outline"
                     size="sm"
                     onClick={() => {
@@ -160,7 +167,7 @@ export function SaveMappings({
                         ...saveMappings.slice(0, idx).map((m) => `${m.id}.ID`),
                       ])
                     )}
-                    saveBtnName={t('migrations.home.submit', 'Сохранить')}
+                    saveBtnName={t('migrations.workflow.apply', 'Применить')}
                     onSave={(updated) => {
                       if (onSave) {
                         const next = saveMappings.map((m) => (m.id === updated.id ? updated : m))
@@ -170,6 +177,7 @@ export function SaveMappings({
                   >
                     <Button variant="outline" size="sm">
                       <Settings />
+                      {t('migrations.editor.settings', 'Настроить')}
                     </Button>
                   </MappingEditor>
                 </div>

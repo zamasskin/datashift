@@ -235,6 +235,7 @@ export default class ProfileController {
     await f.save()
     const prevFileId = user.fileId
     user.fileId = f.id
+    await user.save()
 
     // Удаляем предыдущий файл и запись, если были
     if (prevFileId && prevFileId !== f.id) {

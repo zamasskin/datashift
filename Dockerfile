@@ -1,45 +1,47 @@
-# Multi-stage Dockerfile for production
+# ==============================================================================
+# 1. Базовый слой со стандартным окружением Node.js
+# ==============================================================================
+FROM node:22.16.0-alpine3.22 AS base
 
-# ---- Build stage ----
-FROM node:20-alpine AS build
+# ==============================================================================
+# 2. Слой для установки абсолютно всех зависимостей (включая devDependencies)
+# ==============================================================================
+FROM base AS deps
 WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
 
-# Install dependencies first (better layer caching)
-COPY package.json package-lock.json* ./
-RUN npm ci --no-audit --no-fund
+# ==============================================================================
+# 3. Слой для установки ТОЛЬКО продакшен-зависимостей
+# ==============================================================================
+FROM base AS production-deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
 
-# Copy source
+# ==============================================================================
+# 4. Слой сборки (компиляция TypeScript в JavaScript)
+# ==============================================================================
+FROM base AS build
+WORKDIR /app
+COPY --from=deps /app/node_modules /app/node_modules
 COPY . .
+RUN node ace build
 
-# Build TypeScript and any configured assets
-RUN npm run build
-
-# ---- Runtime stage ----
-FROM node:20-alpine AS runtime
+# ==============================================================================
+# 5. Финальный продакшен-слой (минимальный размер образа)
+# ==============================================================================
+FROM base
+ENV NODE_ENV=production
 WORKDIR /app
 
-# Set production env
-ENV NODE_ENV=production \
-    HOST=0.0.0.0 \
-    PORT=3333
+# Копируем только то, что нужно для работы в продакшене
+COPY --from=production-deps /app/node_modules /app/node_modules
+COPY --from=build /app/build /app
 
-# Create non-root user for security
-RUN adduser -D -u 10001 appuser
-
-# Copy only build output and necessary runtime files
-COPY --from=build /app/build ./build
-COPY --from=build /app/package.json ./package.json
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/public ./public
-COPY --from=build /app/resources ./resources
-COPY --from=build /app/config ./config
-COPY --from=build /app/start ./start
-COPY --from=build /app/ace.js ./ace.js
-
-# Expose application port
+# Открываем порт, который используется вашим приложением
+RUN mkdir -p /app/public/uploads /app/data
 EXPOSE 3333
 
-USER appuser
-
-# Use compiled server entrypoint
-CMD ["node", "build/bin/server.js"]
+# Сначала принудительно накатываем миграции, а затем запускаем сервер
+CMD ["sh", "-c", "node ace migration:run --force && exec node ./bin/server.js"]

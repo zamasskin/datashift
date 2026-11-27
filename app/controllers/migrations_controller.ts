@@ -5,7 +5,11 @@ import type { MergeConfig } from '#interfaces/merge_config'
 import type { ModificationConfig } from '#interfaces/modification_config'
 import type { DateParamValue, Param } from '#interfaces/params'
 import DataSource from '#models/data_source'
+import DataDestination from '#models/data_destination'
 import Migration from '#models/migration'
+import ErrorLog from '#models/error_log'
+import CronSchedule from '#models/cron_schedule'
+import type CronSchedulerService from '#services/cron_scheduler_service'
 import type { HttpContext } from '@adonisjs/core/http'
 import vine from '@vinejs/vine'
 import { ParamsService } from '#services/params_service'
@@ -14,6 +18,7 @@ import MigrationRun from '#models/migration_run'
 import MigrationRunnerService, { RunPayload } from '#services/migration_runner_service'
 import logger from '@adonisjs/core/services/logger'
 import app from '@adonisjs/core/services/app'
+import { functionEditorLibraries } from '#services/function_editor_service'
 
 export default class MigrationsController {
   async index({ inertia, request, i18n }: HttpContext) {
@@ -66,13 +71,69 @@ export default class MigrationsController {
     })
   }
 
+  async show({ inertia, params, request, i18n }: HttpContext) {
+    const migration = await Migration.findOrFail(params.id)
+    const page = Math.max(1, Math.floor(Number(request.input('page')) || 1))
+    const runs = await MigrationRun.query()
+      .where('migrationId', migration.id)
+      .preload('errorLogs', (query) =>
+        query.select('id', 'migrationRunId', 'message', 'occurredAt')
+      )
+      .orderBy('id', 'desc')
+      .paginate(page, 10)
+    const currentRuns = await MigrationRun.query()
+      .where('migrationId', migration.id)
+      .where('status', 'running')
+      .orderBy('id', 'desc')
+    const latestRun = await MigrationRun.query()
+      .where('migrationId', migration.id)
+      .orderBy('id', 'desc')
+      .first()
+    const latestError = await ErrorLog.query()
+      .where('migrationId', migration.id)
+      .orderBy('id', 'desc')
+      .select('id', 'migrationRunId', 'message', 'occurredAt')
+      .first()
+    const schedules = await CronSchedule.query()
+      .where('migrationId', migration.id)
+      .where('isActive', true)
+    const scheduler = (
+      globalThis as typeof globalThis & { DATASHIFT_CRON_SCHEDULER?: CronSchedulerService }
+    ).DATASHIFT_CRON_SCHEDULER
+    const nextRuns = migration.isActive
+      ? schedules
+          .map((job) => scheduler?.getNextRunAt(job.id))
+          .filter((date) => date !== null && date !== undefined)
+          .sort((a, b) => a.toMillis() - b.toMillis())
+      : []
+    return inertia.render('migrations/show', {
+      migration,
+      runs: runs.serialize(),
+      currentRuns,
+      latestRun,
+      latestError,
+      scheduleInfo: {
+        enabled: migration.isActive && schedules.length > 0,
+        nextRunAt: nextRuns[0]?.toISO() ?? null,
+      },
+      dataSources: await DataSource.query().select('id', 'name'),
+      dataDestinations: await DataDestination.query().select('id', 'name'),
+      pageTitle: i18n.t('migrations.overview.title'),
+    })
+  }
+
   async edit({ inertia, params, i18n }: HttpContext) {
     const dataSources = await DataSource.query().preload('user')
     const migration = await Migration.findOrFail(params.id)
+    const moduleTypes = await functionEditorLibraries(app.config.get('datashift.functions.modules'))
 
     return inertia.render('migrations/edit', {
       migration,
       dataSources,
+      dataDestinations: await DataDestination.query().preload('user'),
+      functionModules: app.config.get('datashift.functions.modules'),
+      functionLibraries: moduleTypes.libraries,
+      functionTypedModules: moduleTypes.typedModules,
       pageTitle: i18n.t('migrations.edit.title'),
     })
   }
@@ -89,7 +150,7 @@ export default class MigrationsController {
         createdBy: auth.user?.id,
       })
 
-      response.redirect(`/migrations/${migration.id}`)
+      response.redirect(`/migrations/${migration.id}/edit`)
     } else {
       return response.status(422).send({ error: i18n.t('migrations.errors.invalidName') })
     }
@@ -101,50 +162,9 @@ export default class MigrationsController {
       return response.status(404).send({ error: i18n.t('migrations.errors.notFound') })
     }
 
-    // --- cronExpression validation ---
-    const dayEnum = vine.enum(['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'])
-    const cronIntervalSchema = vine.object({
-      type: vine.enum(['interval']),
-      count: vine.number(),
-      units: vine.enum(['s', 'm', 'h']),
-    })
-    const cronIntervalTimeSchema = vine.object({
-      type: vine.enum(['interval-time']),
-      timeUnits: vine.number(),
-      timeStart: vine.string(),
-      timeEnd: vine.string(),
-      days: vine.array(dayEnum).minLength(1),
-    })
-    const cronTimeSchema = vine.object({
-      type: vine.enum(['time']),
-      time: vine.string(),
-      days: vine.array(dayEnum).minLength(1),
-    })
-
-    const cronExprSchema = vine
-      .union([
-        vine.union.if((val) => vine.helpers.isString(val), vine.string()),
-        vine.union.if(
-          (val) => vine.helpers.isObject(val) && (val as any)?.type === 'interval',
-          cronIntervalSchema
-        ),
-        vine.union.if(
-          (val) => vine.helpers.isObject(val) && (val as any)?.type === 'interval-time',
-          cronIntervalTimeSchema
-        ),
-        vine.union.if(
-          (val) => vine.helpers.isObject(val) && (val as any)?.type === 'time',
-          cronTimeSchema
-        ),
-      ])
-      .otherwise((_, field) => {
-        field.report('Invalid cronExpression', 'invalid_cron_expression', field)
-      })
-
     const schema = vine.compile(
       vine.object({
         name: vine.string().trim().minLength(3).maxLength(64),
-        cronExpression: vine.any().optional(),
         isActive: vine.boolean(),
         fetchConfigs: vine.array(this.makeFetchConfigSchema()),
         // Validate SaveMapping[] according to app/interfaces/save_mapping.ts
@@ -159,31 +179,16 @@ export default class MigrationsController {
     }
 
     try {
-      const body = request.all()
+      const body = this.fetchConfigBody(request)
       const data = await schema.validate(body)
-
-      // Дополнительная проверка cronExpression и явное присвоение, если поле присутствует
-      const hasCron = Object.prototype.hasOwnProperty.call(body, 'cronExpression')
-      const rawCron = hasCron ? body.cronExpression : undefined
-      if (hasCron && rawCron !== null && rawCron !== undefined) {
-        const cronSchema = vine.compile(
-          vine.object({
-            cronExpression: cronExprSchema,
-          })
-        )
-        await cronSchema.validate({ cronExpression: rawCron })
-      }
 
       // Явно присваиваем поля, чтобы избежать TS-конфликта union по fetchConfigs
       const { fetchConfigs, ...rest } = data
       migration.merge(rest as any)
       migration.fetchConfigs = fetchConfigs as any
-      if (hasCron) {
-        migration.cronExpression = rawCron ?? null
-      }
       await migration.save()
 
-      return response.redirect(`/migrations/${migration.id}`)
+      return response.redirect(`/migrations/${migration.id}/edit`)
     } catch (error: any) {
       console.log(error)
       const fieldErrors = this.mapVineErrors(error, i18n)
@@ -210,7 +215,7 @@ export default class MigrationsController {
         })
       }
 
-      await Migration.query().whereIn('id', uniqueIds).delete()
+      for (const migration of existing) await migration.delete()
 
       // Если явно указали куда перейти — делаем редирект, чтобы Inertia выполнил визит
       if (redirectTo) return response.redirect(redirectTo)
@@ -230,10 +235,11 @@ export default class MigrationsController {
           fetchConfigs: vine.array(fetchConfigSchema),
           params: this.makeParamsSchema(),
           pages: vine.record(vine.number()).optional(),
+          includeResults: vine.boolean().optional(),
         })
       )
 
-      const body = request.all()
+      const body = this.fetchConfigBody(request)
       const data = await schema.validate(body)
       const params = this.normalizeParams(data.params)
       const fetchConfigsBase = this.normalizeFetchConfigs(data.fetchConfigs)
@@ -241,7 +247,15 @@ export default class MigrationsController {
 
       const paramsService = new ParamsService()
       const limitPreview = Number(app.config.get('datashift.limitPreview')) || undefined
-      const fetchConfigService = new FetchConfigService(limitPreview)
+      const results: Record<string, FetchConfigResult> = {}
+      const fetchConfigService = new FetchConfigService(
+        limitPreview,
+        data.includeResults
+          ? (result) => {
+              if (result.dataType !== 'params') results[result.datasetId] = result
+            }
+          : undefined
+      )
 
       const paramsSource = paramsService.getSource(params)
       const initialResults: FetchConfigResult[] = [{ dataType: 'params', data: paramsSource }]
@@ -251,11 +265,13 @@ export default class MigrationsController {
 
       // Получаем первый результат конечного конфига через AsyncGenerator.next()
       const generator = fetchConfigService.execute(fetchConfigs, initialResults)
-      const { value, done } = await generator.next()
-      if (done) {
-        return { error: 'Нет данных' }
+      try {
+        const { value, done } = await generator.next()
+        if (done) return { error: 'Нет данных' }
+        return data.includeResults ? { ...value, results } : value
+      } finally {
+        await generator.return(undefined)
       }
-      return value
     } catch (error: any) {
       return { error: error.message }
     }
@@ -272,7 +288,7 @@ export default class MigrationsController {
       })
     )
 
-    const body = request.all()
+    const body = this.fetchConfigBody(request)
     const data = await schema.validate(body)
     const normalized: RunPayload = {
       id: Number(data.id),
@@ -393,21 +409,53 @@ export default class MigrationsController {
     return schema.validate(request.only(['ids']))
   }
 
-  /**
-   * Преобразует (и аффинирует типы) массива конфигов из валидатора
-   * в строго типизированный `FetchConfig[]` (дискриминированный union).
-   */
+  private fetchConfigBody(request: HttpContext['request']) {
+    const body = request.all()
+    // The JSON body parser converts empty strings to null. Empty JSON keys are
+    // valid path segments, so preserve only these arrays from the original body.
+    if (request.is(['json']) && request.raw()) {
+      const raw = JSON.parse(request.raw()!)
+      if (Array.isArray(body.fetchConfigs) && Array.isArray(raw.fetchConfigs)) {
+        body.fetchConfigs = body.fetchConfigs.map((config: any, index: number) => {
+          if (config?.type !== 'merge') return config
+          const params = { ...config.params }
+          for (const key of ['leftArrayPath', 'rightArrayPath']) {
+            if (Object.hasOwn(raw.fetchConfigs[index]?.params || {}, key))
+              params[key] = raw.fetchConfigs[index].params[key]
+          }
+          return { ...config, params }
+        })
+      }
+    }
+    return body
+  }
+
+  /** Normalize validated configurations without losing labels or JSON paths. */
   private normalizeFetchConfigs(items: unknown[]): FetchConfig[] {
     const list = Array.isArray(items) ? (items as any[]) : []
     return list.map((c: any) => {
+      const common = {
+        label: c.label,
+        inputDatasetId: c.inputDatasetId ? String(c.inputDatasetId) : undefined,
+      }
       switch (c?.type as string) {
+        case 'function':
+          return {
+            type: 'function',
+            id: String(c.id),
+            params: {
+              code: String(c.params.code),
+              ...(c.params.entrypoint ? { entrypoint: c.params.entrypoint } : {}),
+            },
+            ...common,
+          }
         case 'sql': {
           const cfg: SqlConfig = {
             type: 'sql',
             id: String(c.id),
             params: { sourceId: Number(c.params?.sourceId), query: String(c.params?.query) },
           }
-          return cfg
+          return { ...cfg, ...common }
         }
         case 'sql_builder': {
           const cfg: SqlBuilderConfig = {
@@ -425,7 +473,7 @@ export default class MigrationsController {
               group: Array.isArray(c.params?.group) ? c.params.group : undefined,
             },
           }
-          return cfg
+          return { ...cfg, ...common }
         }
         case 'merge': {
           const cfg: MergeConfig = {
@@ -434,10 +482,12 @@ export default class MigrationsController {
             params: {
               datasetLeftId: String(c.params?.datasetLeftId),
               datasetRightId: String(c.params?.datasetRightId),
+              leftArrayPath: c.params?.leftArrayPath,
+              rightArrayPath: c.params?.rightArrayPath,
               on: Array.isArray(c.params?.on) ? c.params.on : [],
             },
           }
-          return cfg
+          return { ...cfg, ...common }
         }
         case 'modification': {
           const cfg: ModificationConfig = {
@@ -453,7 +503,7 @@ export default class MigrationsController {
                   : undefined,
             },
           }
-          return cfg
+          return { ...cfg, ...common }
         }
         default:
           throw new Error(`Unknown fetch config type: ${String(c?.type)}`)
@@ -577,18 +627,50 @@ export default class MigrationsController {
       cond: vine.enum(['and', 'or']).optional(),
     })
 
-    return vine.object({
-      id: vine.string().trim(),
-      sourceId: vine.number().withoutDecimals().positive(),
-      table: vine.string().trim(),
-      savedMapping: vine.array(
-        vine.object({
-          tableColumn: vine.string().trim(),
-          resultColumn: vine.string().trim(),
-        })
-      ),
-      updateOn: vine.array(updateOnSchema),
-    })
+    return vine
+      .object({
+        id: vine.string().trim(),
+        destinationId: vine.number().withoutDecimals().positive(),
+        table: vine.string().trim(),
+        savedMapping: vine.array(
+          vine.object({
+            tableColumn: vine.string().trim(),
+            resultColumn: vine.string().trim(),
+          })
+        ),
+        strategy: vine.enum(['upsert', 'replace', 'insert', 'update']).optional(),
+        updateColumns: vine.array(vine.string().trim()).minLength(1).optional(),
+        updateOn: vine.array(updateOnSchema),
+      })
+      .use(
+        vine.createRule((value, _options, field) => {
+          const mapping = value as any
+          if (!mapping || typeof mapping !== 'object') return
+          if (
+            (mapping.strategy === 'upsert' || mapping.strategy === 'update') &&
+            !mapping.updateOn?.length
+          ) {
+            field.report(
+              'Update conditions are required for this strategy',
+              'save_mapping_conditions',
+              field
+            )
+          }
+          if (
+            (mapping.strategy === undefined || ['upsert', 'update'].includes(mapping.strategy)) &&
+            Array.isArray(mapping.updateColumns)
+          ) {
+            const mapped = Array.isArray(mapping.savedMapping) ? mapping.savedMapping : []
+            if (
+              mapping.updateColumns.some(
+                (column: string) => !mapped.some((m: any) => m.tableColumn === column)
+              )
+            ) {
+              field.report('Select mapped columns to update', 'save_mapping_columns', field)
+            }
+          }
+        })()
+      )
   }
 
   /**
@@ -653,6 +735,28 @@ export default class MigrationsController {
     const mergeParamsSchema = vine.object({
       datasetLeftId: vine.string(),
       datasetRightId: vine.string(),
+      leftArrayPath: vine
+        .array(
+          vine.union([
+            vine.union.if((value) => typeof value === 'string', vine.any()),
+            vine.union.if(
+              (value) => typeof value === 'number',
+              vine.number().withoutDecimals().min(0)
+            ),
+          ])
+        )
+        .optional(),
+      rightArrayPath: vine
+        .array(
+          vine.union([
+            vine.union.if((value) => typeof value === 'string', vine.any()),
+            vine.union.if(
+              (value) => typeof value === 'number',
+              vine.number().withoutDecimals().min(0)
+            ),
+          ])
+        )
+        .optional(),
       on: vine.array(mergeOnSchema),
     })
 
@@ -728,10 +832,18 @@ export default class MigrationsController {
     return vine
       .object({
         id: vine.string(),
-        type: vine.enum(['sql', 'sql_builder', 'merge', 'modification']),
+        type: vine.enum(['sql', 'sql_builder', 'merge', 'modification', 'function']),
+        label: vine.string().trim().maxLength(64).optional(),
+        inputDatasetId: vine.string().trim().optional(),
       })
       .merge(
         vine.group([
+          vine.group.if((data) => data.type === 'function', {
+            params: vine.object({
+              code: vine.string().minLength(1).maxLength(1_000_000),
+              entrypoint: vine.enum(['main']).optional(),
+            }),
+          }),
           vine.group.if((data) => data.type === 'sql', {
             params: sqlParamsSchema,
           }),

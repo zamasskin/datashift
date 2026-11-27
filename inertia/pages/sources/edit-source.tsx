@@ -32,7 +32,7 @@ import { AvatarImage, Avatar } from '~/components/ui/avatar'
 import * as z from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import DataSource from '#models/data_source'
-import { SqlDataSourceFormConfig, SqliteDataSourceFormConfig } from './inputs-form-config'
+import { getConnectionModule } from '~/modules/connections/registry'
 import { schemaInsert, types, typesIcon } from './config'
 import { useI18n } from '~/hooks/useI18nLocal'
 
@@ -137,7 +137,10 @@ export function EditSource({
                           <Select value={field.value} onValueChange={field.onChange}>
                             <SelectTrigger>
                               <SelectValue
-                                placeholder={t('sources.form.typePlaceholder', 'Выберите тип подключения')}
+                                placeholder={t(
+                                  'sources.form.typePlaceholder',
+                                  'Выберите тип подключения'
+                                )}
                               />
                             </SelectTrigger>
                             <SelectContent>
@@ -174,14 +177,6 @@ export function EditSource({
 }
 
 function RenderConfig({ form }: { form: UseFormReturn<z.infer<typeof schemaInsert>> }) {
-  const selectedType = form.watch('type')
-  switch (selectedType) {
-    case 'mysql':
-    case 'postgres':
-    case 'clickhouse':
-      return <SqlDataSourceFormConfig form={form} />
-    case 'sqlite':
-      return <SqliteDataSourceFormConfig form={form} />
-  }
-  return null
+  const Form = getConnectionModule(form.watch('type'))?.Form
+  return Form ? <Form form={form} /> : null
 }

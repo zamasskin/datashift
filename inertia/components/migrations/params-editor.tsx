@@ -8,7 +8,14 @@ import { Calendar } from '~/components/ui/calendar'
 import { Item } from '~/components/ui/item'
 import { ItemGroup } from '~/components/ui/item'
 import { ScrollArea } from '~/components/ui/scroll-area'
-import { Sheet, SheetContent, SheetBody, SheetFooter, SheetHeader, SheetTitle } from './tool-sheet'
+import {
+  EditorDrawer as Sheet,
+  EditorDrawerContent as SheetContent,
+  EditorDrawerBody as SheetBody,
+  EditorDrawerFooter as SheetFooter,
+  EditorDrawerHeader as SheetHeader,
+  EditorDrawerTitle as SheetTitle,
+} from './editor-drawer'
 import {
   Select,
   SelectContent,
@@ -115,7 +122,9 @@ export function ParamsEditor({
         </Button>
       </FieldLabel>
       <FieldContent>
-        <ScrollArea className="w-full h-72 overflow-hidden">
+        <ScrollArea
+          className={items.length ? 'w-full h-72 overflow-hidden' : 'w-full overflow-hidden'}
+        >
           <ItemGroup className="gap-2">
             {items.map((item, idx) => {
               const keyTrim = (item.key || '').trim()

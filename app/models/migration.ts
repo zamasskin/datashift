@@ -3,12 +3,14 @@ import {
   afterCreate,
   afterDelete,
   afterUpdate,
+  beforeDelete,
   BaseModel,
   belongsTo,
   column,
   hasMany,
 } from '@adonisjs/lucid/orm'
 import User from './user.js'
+import CronSchedule from './cron_schedule.js'
 import type { BelongsTo, HasMany } from '@adonisjs/lucid/types/relations'
 import { jsonColumn } from '../helpers/json_column.js'
 import { FetchConfig } from '#interfaces/fetchсonfigs'
@@ -67,16 +69,21 @@ export default class Migration extends BaseModel {
 
   @afterCreate()
   static emitCreate(migration: Migration) {
-    MigrationCreate.dispatch(migration)
+    return MigrationCreate.dispatch(migration)
   }
 
   @afterUpdate()
   static emitUpdate(migration: Migration) {
-    MigrationUpdate.dispatch(migration)
+    return MigrationUpdate.dispatch(migration)
+  }
+
+  @beforeDelete()
+  static async removeSchedules(migration: Migration) {
+    await CronSchedule.query().where('migrationId', migration.id).delete()
   }
 
   @afterDelete()
   static emitRemove(migration: Migration) {
-    MigrationRemove.dispatch(migration)
+    return MigrationRemove.dispatch(migration)
   }
 }

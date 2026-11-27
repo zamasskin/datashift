@@ -2,14 +2,21 @@ import { FetchConfigResult } from '#interfaces/fetchсonfigs'
 import { Alert, AlertDescription, AlertTitle } from '../ui/alert'
 import { Spinner } from '../ui/spinner'
 import { useI18n } from '~/hooks/useI18nLocal'
+import { asTable, isRows } from '#interfaces/json_data'
 
 export type FetchConfigResultProps = {
   result?: FetchConfigResult
   isLoading?: boolean
   error?: string
+  scrollClassName?: string
 }
 
-export function FetchConfigResultCard({ result, isLoading, error }: FetchConfigResultProps) {
+export function FetchConfigResultCard({
+  result,
+  isLoading,
+  error,
+  scrollClassName,
+}: FetchConfigResultProps) {
   const { t } = useI18n()
   if (error) {
     return (
@@ -34,11 +41,26 @@ export function FetchConfigResultCard({ result, isLoading, error }: FetchConfigR
   }
 
   if (result && result.dataType === 'array_columns') {
-    return <ArrayColumnsResult result={result} />
+    return <ArrayColumnsResult result={result} scrollClassName={scrollClassName} />
+  }
+  if (result?.dataType === 'json') {
+    if (isRows(result.data))
+      return <ArrayColumnsResult result={asTable(result)} scrollClassName={scrollClassName} />
+    return (
+      <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-words rounded border p-3 text-xs">
+        {JSON.stringify(result.data, null, 2)}
+      </pre>
+    )
   }
 }
 
-export function ArrayColumnsResult({ result }: { result: FetchConfigResult }) {
+export function ArrayColumnsResult({
+  result,
+  scrollClassName,
+}: {
+  result: FetchConfigResult
+  scrollClassName?: string
+}) {
   const { t } = useI18n()
   if (!result || result.dataType !== 'array_columns') return null
 
@@ -59,7 +81,7 @@ export function ArrayColumnsResult({ result }: { result: FetchConfigResult }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="overflow-auto max-h-64 border rounded-md">
+      <div className={`overflow-auto border rounded-md ${scrollClassName || 'max-h-64'}`}>
         <table className="w-full text-sm">
           <thead className="bg-muted/50">
             <tr>

@@ -20,7 +20,7 @@ import { BrandMark } from '~/components/ui/brand-logo'
 import { useMigrationRuns } from '~/store/migrations'
 import { RunningIndicators } from './running-indicators'
 import User from '#models/user'
-import { ChevronRight, CloudFog, Plug } from 'lucide-react'
+import { ChevronRight, CloudFog, Plug, AlarmClock } from 'lucide-react'
 import { useI18n } from '~/hooks/useI18nLocal'
 
 // layout translations now come from i18n hook
@@ -36,9 +36,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       icon: <CloudFog />,
     },
 
+    { title: 'Cron', url: '/cron', icon: <AlarmClock /> },
     {
-      title: String(t('layout.root.nav.sources', 'Подключения')),
+      title: String(t('layout.root.nav.sources', 'Источники')),
       url: '/sources',
+      icon: <Plug />,
+    },
+    {
+      title: String(t('layout.root.nav.destinations', 'Приёмники')),
+      url: '/destinations',
       icon: <Plug />,
     },
   ]

@@ -1,23 +1,34 @@
-# Node
+# Adonis default .gitignore ignores
 node_modules
-npm-debug.log
-
-# Build output
 build
-
-# Env files
-.env
-.env.*
-
-# Tests and local artifacts
 coverage
-playwright-report
-.test-results
+.vscode
+.DS_STORE
+.env
+tmp
 
-# VCS
+# Additional .gitignore ignores (any custom file you wish)
+.idea
+.vscode
+.DS_STORE
+
+# Additional good to have ignores for dockerignore
+Dockerfile*
+docker-compose*
+.dockerignore
+*.md
 .git
 .gitignore
 
-# IDE
-.vscode
-*.swp
+# Local secrets, databases, and uploaded user content
+.env.*
+!.env.example
+!.env.docker.example
+data/
+public/uploads/
+
+# Build frontend assets inside the image; local bundles may be stale.
+public/assets/
+
+# Agent settings and local test credentials
+.codex/

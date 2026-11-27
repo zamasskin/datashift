@@ -25,7 +25,7 @@ const sessionConfig = defineConfig({
   cookie: {
     path: '/',
     httpOnly: true,
-    secure: app.inProduction,
+    secure: env.get('SESSION_COOKIE_SECURE') ?? app.inProduction,
     sameSite: 'lax',
   },
 

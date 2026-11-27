@@ -3,7 +3,7 @@ import MigrationRun from '#models/migration_run'
 import Migration from '#models/migration'
 import { ParamsService } from '#services/params_service'
 import FetchConfigService from '#services/fetchсonfigs'
-import SqlService from '#services/sql_service'
+import { getSinkModule } from '../modules/registry.js'
 import type { FetchConfig, FetchConfigResult } from '#interfaces/fetchсonfigs'
 import type { SaveMapping } from '#interfaces/save_mapping'
 import type { Param } from '#interfaces/params'
@@ -13,6 +13,7 @@ import { randomUUID, createHash } from 'node:crypto'
 import logger from '@adonisjs/core/services/logger'
 import EventLog from '#models/event'
 import { EventCreate } from '#events/event'
+import { asTable, isRows } from '#interfaces/json_data'
 
 type TriggerType = 'manual' | 'cron' | 'api' | 'resume'
 
@@ -84,7 +85,6 @@ export default class MigrationRunnerService {
       const limitRun = Number(app.config.get('datashift.limitRun')) || undefined
       const paramsService = new ParamsService()
       const fetchConfigService = new FetchConfigService(limitRun)
-      const sqlService = new SqlService()
 
       const paramsSource = paramsService.getSource(params)
       const initialResults: FetchConfigResult[] = [{ dataType: 'params', data: paramsSource }]
@@ -93,6 +93,8 @@ export default class MigrationRunnerService {
       }
 
       const saveSummary: Record<string, number> = {}
+      let rowsRead = 0
+      const initializedMappings = new Set<SaveMapping>()
 
       for await (const { data, meta } of fetchConfigService.execute(fetchConfigs, initialResults)) {
         await migrationRun.refresh()
@@ -101,21 +103,44 @@ export default class MigrationRunnerService {
         }
 
         migrationRun.progress = meta.progressList
-        migrationRun.save()
+        const table =
+          data.dataType === 'array_columns'
+            ? data
+            : data.dataType === 'json' && (isRows(data.data) || saveMappings.length)
+              ? asTable(data)
+              : undefined
+        if (table) rowsRead += table.data.length
+        migrationRun.metadata = {
+          ...migrationRun.metadata,
+          rowsRead,
+          saveSummary: { ...saveSummary },
+        }
+        await migrationRun.save()
 
-        if (data.dataType !== 'array_columns') continue
+        if (!table) continue
 
         const mappings: any[] = Array.isArray(saveMappings) ? saveMappings : []
-        const rows: Record<string, any>[] = Array.isArray(data.data) ? data.data : []
+        const rows: Record<string, any>[] = table.data
 
         for (const mapping of mappings) {
           await migrationRun.refresh()
           if (migrationRun.status !== 'running') {
             return { ok: false, cancelled: true, summary: saveSummary }
           }
-          const count = await sqlService.applySaveMappingToRows(mapping, rows)
+          const effectiveMapping =
+            mapping.strategy === 'replace' && initializedMappings.has(mapping)
+              ? { ...mapping, strategy: 'insert' as const }
+              : mapping
+          const count = await getSinkModule('sql').write(effectiveMapping, rows)
+          initializedMappings.add(mapping)
           if (mapping && mapping.id) {
             saveSummary[mapping.id] = (saveSummary[mapping.id] || 0) + count
+            migrationRun.metadata = {
+              ...migrationRun.metadata,
+              rowsRead,
+              saveSummary: { ...saveSummary },
+            }
+            await migrationRun.save()
           }
         }
       }
@@ -125,6 +150,23 @@ export default class MigrationRunnerService {
         return { ok: false, cancelled: true, summary: saveSummary }
       }
 
+      // An empty source still replaces the target with an empty result.
+      for (const mapping of saveMappings) {
+        if (mapping.strategy === 'replace' && !initializedMappings.has(mapping)) {
+          await migrationRun.refresh()
+          if (migrationRun.status !== 'running') {
+            return { ok: false, cancelled: true, summary: saveSummary }
+          }
+          saveSummary[mapping.id] = await getSinkModule('sql').write(mapping, [])
+        }
+      }
+
+      await migrationRun.refresh()
+      if (migrationRun.status !== 'running') {
+        return { ok: false, cancelled: true, summary: saveSummary }
+      }
+
+      migrationRun.metadata = { ...migrationRun.metadata, rowsRead, saveSummary }
       migrationRun.status = 'success'
       migrationRun.finishedAt = DateTime.now()
       await migrationRun.save()
