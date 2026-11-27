@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { DataSourceSelect } from '~/components/datasource/data-source-select'
 import { Button } from '~/components/ui/button'
 import {
@@ -11,12 +11,13 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '~/components/ui/dialog'
-import { SqlEditor } from '../sql-editor'
+import { SqlEditor, type SqlEditorHandle } from '../sql-editor'
 import { Spinner } from '~/components/ui/spinner'
 import { usePage } from '@inertiajs/react'
 import DataSource from '#models/data_source'
 import { SqlConfig } from '#interfaces/sql_config'
 import { useI18n } from '~/hooks/useI18nLocal'
+import { ChevronRight, Database, RefreshCw } from 'lucide-react'
 
 export type SqlEditorProps = {
   isLoading?: boolean
@@ -27,6 +28,7 @@ export type SqlEditorProps = {
   onSave?: (config: SqlConfig) => void
   onOpenChange?: (open: boolean) => void
   open?: boolean
+  onRefreshPrevious?: () => void
 }
 
 export function SqlDataset(props: SqlEditorProps) {
@@ -37,6 +39,13 @@ export function SqlDataset(props: SqlEditorProps) {
   const [isLoading, setIsLoading] = useState(false)
   const [tables, setTables] = useState<string[]>([])
   const [open, setOpen] = useState(false)
+  const editorRef = useRef<SqlEditorHandle>(null)
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+
+  const previousBlocks = useMemo(
+    () => Object.entries(props.suggestions || {}).filter(([, fields]) => Array.isArray(fields)),
+    [props.suggestions]
+  )
 
   const isShowLoading = useMemo(() => props.isLoading || isLoading, [props.isLoading, isLoading])
 
@@ -99,7 +108,7 @@ export function SqlDataset(props: SqlEditorProps) {
   return (
     <Dialog open={props.open || open} onOpenChange={props.onOpenChange || setOpen}>
       <DialogTrigger asChild>{props.children}</DialogTrigger>
-      <DialogContent className="max-w-[92vw] sm:max-w-md md:max-w-lg lg:max-w-xl xl:max-w-2xl max-h-[75vh] overflow-y-auto p-4">
+      <DialogContent className="w-[95vw] max-w-5xl max-h-[85vh] overflow-y-auto p-4">
         <DialogHeader>
           <DialogTitle>{String(t('datasets.sql.name', 'Sql запрос'))}</DialogTitle>
           <DialogDescription></DialogDescription>
@@ -107,19 +116,90 @@ export function SqlDataset(props: SqlEditorProps) {
 
         <DataSourceSelect value={sourceId} onChange={setSourceId} />
 
-        <div className="relative">
-          <SqlEditor
-            value={query}
-            onChange={setQuery}
-            tables={tables}
-            suggestions={props.suggestions}
-          />
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_18rem]">
+          <div className="relative min-w-0">
+            <SqlEditor
+              ref={editorRef}
+              value={query}
+              onChange={setQuery}
+              tables={tables}
+              suggestions={props.suggestions}
+            />
 
-          {isShowLoading && (
-            <div className="absolute bottom-4 right-2">
-              <Spinner className="text-muted-foreground" />
+            {isShowLoading && (
+              <div className="absolute bottom-4 right-2">
+                <Spinner className="text-muted-foreground" />
+              </div>
+            )}
+          </div>
+
+          <aside className="rounded-md border bg-muted/20 p-3 md:max-h-[300px] md:overflow-y-auto">
+            <div className="flex items-center gap-2 font-medium">
+              <Database className="size-4" />
+              {t('datasets.sql.previousBlocks', 'Данные предыдущих блоков')}
             </div>
-          )}
+            {props.onRefreshPrevious && (
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-3 w-full"
+                disabled={isShowLoading}
+                onClick={props.onRefreshPrevious}
+              >
+                <RefreshCw className="size-4" />
+                {t('datasets.sql.refreshPrevious', 'Обновить данные предыдущих блоков')}
+              </Button>
+            )}
+            <p className="my-3 text-sm text-muted-foreground">
+              {t(
+                'datasets.sql.insertHint',
+                'Раскройте блок и нажмите стрелку у поля, чтобы вставить обращение в запрос.'
+              )}
+            </p>
+            <div className="space-y-2">
+              {previousBlocks.map(([alias, fields]) => (
+                <div key={alias} className="rounded-md border bg-background">
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium"
+                    onClick={() => setExpanded((old) => ({ ...old, [alias]: !old[alias] }))}
+                  >
+                    <ChevronRight
+                      className={`size-4 transition-transform ${expanded[alias] ? 'rotate-90' : ''}`}
+                    />
+                    <span className="truncate">{alias}</span>
+                  </button>
+                  {expanded[alias] && (
+                    <div className="border-t p-1">
+                      {fields.length ? (
+                        fields.map((field) => (
+                          <button
+                            key={field}
+                            type="button"
+                            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted"
+                            title={`{${alias}.${field}}`}
+                            onClick={() => editorRef.current?.insertText(`{${alias}.${field}}`)}
+                          >
+                            <span aria-hidden="true">→</span>
+                            <span className="truncate">{field}</span>
+                          </button>
+                        ))
+                      ) : (
+                        <p className="px-2 py-1 text-sm text-muted-foreground">
+                          {t('datasets.sql.noFields', 'Нет полей')}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+              {!previousBlocks.length && (
+                <p className="text-sm text-muted-foreground">
+                  {t('datasets.sql.noPreviousBlocks', 'Нет данных предыдущих блоков')}
+                </p>
+              )}
+            </div>
+          </aside>
         </div>
 
         <DialogFooter>

@@ -22,6 +22,7 @@ export type SqlCardProps = {
 
   onRemove?: (id: string) => void
   onUpdate?: (config: SqlConfig) => void
+  onRefreshPrevious?: () => void
 }
 
 export function SqlCard({
@@ -32,6 +33,7 @@ export function SqlCard({
   page = 1,
   onChangePage,
   onUpdate,
+  onRefreshPrevious,
 }: SqlCardProps) {
   const { t } = useI18n()
   const handleRemove = () => {
@@ -109,6 +111,7 @@ export function SqlCard({
 
             <SqlDataset
               suggestions={suggestions}
+              onRefreshPrevious={onRefreshPrevious}
               onSave={onUpdate}
               isLoading={isLoading}
               config={config}

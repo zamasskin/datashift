@@ -362,6 +362,7 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
                           {conf?.type == 'sql' && (
                             <SqlCard
                               suggestions={suggestionsById[conf.id]}
+                              onRefreshPrevious={loadData}
                               isLoading={isLoading}
                               config={conf}
                               onRemove={handleRemove}
@@ -436,6 +437,7 @@ const MigrationEdit = ({ migration }: { migration: Migration }) => {
                       <SqlDataset
                         open={newDatasetOpen == 'sql'}
                         suggestions={meta?.suggestions || {}}
+                        onRefreshPrevious={loadData}
                         onOpenChange={(val) => setNewDatasetOpen(val ? 'sql' : '')}
                         onSave={(config) => setFetchConfigs([...fetchConfigs, config])}
                         isLoading={isLoading}
