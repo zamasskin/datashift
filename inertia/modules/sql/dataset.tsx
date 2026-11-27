@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { DataSourceSelect } from '~/components/datasource/data-source-select'
 import { Button } from '~/components/ui/button'
 import {
@@ -12,14 +12,16 @@ import {
   EditorDrawerTitle,
   EditorDrawerTrigger,
 } from '~/components/migrations/editor-drawer'
-import { SqlEditor } from '~/components/migrations/sql-editor'
+import { SqlEditor, type SqlEditorHandle } from '~/components/migrations/sql-editor'
+import { SqlDataBrowser } from './data-browser'
+import type { DatasetEditorData } from '../registry'
 import { Spinner } from '~/components/ui/spinner'
 import { usePage } from '@inertiajs/react'
 import DataSource from '#models/data_source'
 import { SqlConfig } from '#interfaces/sql_config'
 import { useI18n } from '~/hooks/useI18nLocal'
 
-export type SqlEditorProps = {
+export type SqlEditorProps = DatasetEditorData & {
   isLoading?: boolean
   config?: SqlConfig
   suggestions?: Record<string, string[]>
@@ -39,6 +41,7 @@ export function SqlDataset(props: SqlEditorProps) {
   const [isLoading, setIsLoading] = useState(false)
   const [tables, setTables] = useState<string[]>([])
   const [open, setOpen] = useState(false)
+  const editorRef = useRef<SqlEditorHandle>(null)
 
   const isShowLoading = useMemo(() => props.isLoading || isLoading, [props.isLoading, isLoading])
 
@@ -111,22 +114,38 @@ export function SqlDataset(props: SqlEditorProps) {
             )}
           </EditorDrawerDescription>
         </EditorDrawerHeader>
-        <EditorDrawerBody>
-          <DataSourceSelect value={sourceId} onChange={setSourceId} />
-
-          <div className="relative">
-            <SqlEditor
-              value={query}
-              onChange={setQuery}
-              tables={tables}
-              suggestions={props.suggestions}
-            />
-
-            {isShowLoading && (
-              <div className="absolute bottom-4 right-2">
-                <Spinner className="text-muted-foreground" />
+        <EditorDrawerBody className="flex flex-col gap-0 space-y-0 overflow-auto p-0 lg:overflow-hidden">
+          <div className="shrink-0 border-b px-5 py-3">
+            <DataSourceSelect value={sourceId} onChange={setSourceId} />
+          </div>
+          <div className="grid min-h-[440px] flex-1 grid-cols-1 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="flex min-h-[440px] min-w-0 flex-col lg:min-h-0">
+              <div className="shrink-0 border-b bg-muted/20 px-4 py-2 font-mono text-xs text-muted-foreground">
+                query.sql
               </div>
-            )}
+              <div className="relative min-h-[340px] flex-1 overflow-hidden">
+                <SqlEditor
+                  ref={editorRef}
+                  height="100%"
+                  value={query}
+                  onChange={setQuery}
+                  tables={tables}
+                  suggestions={props.suggestions}
+                />
+                {isShowLoading && (
+                  <div className="absolute bottom-4 right-2">
+                    <Spinner className="text-muted-foreground" />
+                  </div>
+                )}
+              </div>
+              <div className="shrink-0 border-t bg-muted/20 px-4 py-1.5 text-xs text-muted-foreground">
+                SQL · Ctrl+Space
+              </div>
+            </div>
+            <SqlDataBrowser
+              {...props}
+              onInsert={(reference) => editorRef.current?.insertText(reference)}
+            />
           </div>
         </EditorDrawerBody>
 
