@@ -8,13 +8,7 @@ import { Calendar } from '~/components/ui/calendar'
 import { Item } from '~/components/ui/item'
 import { ItemGroup } from '~/components/ui/item'
 import { ScrollArea } from '~/components/ui/scroll-area'
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '~/components/ui/dialog'
+import { Sheet, SheetContent, SheetBody, SheetFooter, SheetHeader, SheetTitle } from './tool-sheet'
 import {
   Select,
   SelectContent,
@@ -42,7 +36,7 @@ export function ParamsEditor({
 }: ParamsEditorProps) {
   const { t } = useI18n()
   const [items, setItems] = useState<ParamItem[]>(() => toItems(params))
-  const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const [isSheetOpen, setIsSheetOpen] = useState(false)
   const [editingIndex, setEditingIndex] = useState<number | null>(null)
   const [draft, setDraft] = useState<ParamItem>({ key: '', type: 'string', value: '' })
 
@@ -60,16 +54,16 @@ export function ParamsEditor({
   const openAdd = () => {
     setEditingIndex(null)
     setDraft({ key: '', type: 'string', value: '' })
-    setIsDialogOpen(true)
+    setIsSheetOpen(true)
   }
   const removeItem = (idx: number) => update(items.filter((_, i) => i !== idx))
 
-  // Удалён неиспользуемый помощник setItem (редактирование переносится в модалку)
+  // Удалён неиспользуемый помощник setItem (редактирование выполняется в боковой панели)
 
   const openEdit = (idx: number) => {
     setEditingIndex(idx)
     setDraft(items[idx])
-    setIsDialogOpen(true)
+    setIsSheetOpen(true)
   }
 
   const saveDraft = () => {
@@ -91,7 +85,7 @@ export function ParamsEditor({
       next[editingIndex] = { ...draft, key: keyTrim }
       update(next)
     }
-    setIsDialogOpen(false)
+    setIsSheetOpen(false)
     setEditingIndex(null)
   }
 
@@ -173,17 +167,17 @@ export function ParamsEditor({
             })}
           </ItemGroup>
         </ScrollArea>
-        {/* Диалог добавления/редактирования параметра */}
-        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-          <DialogContent className="max-w-lg">
-            <DialogHeader>
-              <DialogTitle>
+        {/* Боковая панель добавления/редактирования параметра */}
+        <Sheet open={isSheetOpen} onOpenChange={setIsSheetOpen}>
+          <SheetContent>
+            <SheetHeader>
+              <SheetTitle>
                 {editingIndex === null
                   ? t('migrations.paramsEditor.dialog.addTitle', 'Добавить параметр')
                   : t('migrations.paramsEditor.dialog.editTitle', 'Редактировать параметр')}
-              </DialogTitle>
-            </DialogHeader>
-            <div className="flex flex-col gap-3">
+              </SheetTitle>
+            </SheetHeader>
+            <SheetBody className="flex flex-col gap-3">
               {(() => {
                 const keyId = `param-key`
                 const keyTrim = (draft.key || '').trim()
@@ -338,17 +332,17 @@ export function ParamsEditor({
                   </Field>
                 )
               })()}
-            </div>
-            <DialogFooter>
-              <Button variant="secondary" type="button" onClick={() => setIsDialogOpen(false)}>
+            </SheetBody>
+            <SheetFooter>
+              <Button variant="secondary" type="button" onClick={() => setIsSheetOpen(false)}>
                 {t('migrations.home.cancel', 'Отмена')}
               </Button>
               <Button type="button" onClick={saveDraft}>
                 {t('migrations.home.submit', 'Сохранить')}
               </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+            </SheetFooter>
+          </SheetContent>
+        </Sheet>
       </FieldContent>
     </Field>
   )
@@ -390,7 +384,9 @@ function equalOps(
 
 // Приведение единицы измерения длительности из форматов Moment ('years', 'y', и т.п.)
 // к согласованным единицам, используемым в параметрах миграции ('year', 'month', ...)
-function singularizeDurationUnit(u: DurationInputArg2): 'second' | 'minute' | 'hour' | 'day' | 'week' | 'month' | 'quarter' | 'year' {
+function singularizeDurationUnit(
+  u: DurationInputArg2
+): 'second' | 'minute' | 'hour' | 'day' | 'week' | 'month' | 'quarter' | 'year' {
   switch (u) {
     case 'years':
     case 'year':

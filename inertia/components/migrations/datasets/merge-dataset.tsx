@@ -13,14 +13,16 @@ import {
 } from '~/components/ui/select'
 import { ScrollArea } from '~/components/ui/scroll-area'
 import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '~/components/ui/dialog'
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetBody,
+  SheetDescription,
+  SheetHeader,
+  SheetFooter,
+  SheetTitle,
+  SheetTrigger,
+} from '../tool-sheet'
 import { MergeConfig, MergeOn } from '#interfaces/merge_config'
 import { FetchConfigMeta } from '#interfaces/fetchсonfigs'
 import _ from 'lodash'
@@ -115,229 +117,227 @@ export function MergeDataset(props: MergeDatasetProps) {
   }, [props.suggestions, datasetLeftId, datasetRightId])
 
   return (
-    <Dialog open={props.open || open} onOpenChange={props.onOpenChange || setOpen}>
-      <DialogTrigger asChild>{props.children}</DialogTrigger>
-      <DialogContent className="w-[95vw] sm:max-w-xl md:max-w-2xl lg:max-w-3xl xl:max-w-4xl max-h-[85vh] overflow-hidden p-4">
-        <DialogHeader>
-          <DialogTitle>{String(t('datasets.merge.name', 'Объединение'))}</DialogTitle>
-          <DialogDescription>
+    <Sheet open={props.open ?? open} onOpenChange={props.onOpenChange || setOpen}>
+      <SheetTrigger asChild>{props.children}</SheetTrigger>
+      <SheetContent>
+        <SheetHeader>
+          <SheetTitle>{String(t('datasets.merge.name', 'Объединение'))}</SheetTitle>
+          <SheetDescription>
             {String(
               t(
                 'datasets.merge.description',
                 'Укажите датасеты, которые нужно объединить по заданным правилам соответствия полей.'
               )
             )}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          {/* Выбор датасетов */}
-          <Item variant="outline">
-            <ItemContent>
-              <div className="grid md:grid-cols-2 gap-2">
-                <Field>
-                  <FieldLabel>
-                    {String(t('datasets.merge.card.leftDatasetLabel', 'Левый датасет'))}
-                  </FieldLabel>
-                  <Select value={datasetLeftId} onValueChange={setDatasetLeftId}>
-                    <SelectTrigger
-                      className="min-w-40 h-8"
-                      title={String(t('datasets.merge.card.leftDatasetLabel', 'Левый датасет'))}
-                    >
-                      <SelectValue
-                        placeholder={String(
-                          t('datasets.merge.selectPlaceholder', 'Выберите датасет')
-                        )}
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {datasets.length > 0 ? (
-                        datasets.map((s) => (
-                          <SelectItem key={s} value={s}>
-                            {datasetTitleMap[s] || s}
-                          </SelectItem>
-                        ))
-                      ) : (
-                        <SelectItem value="" disabled>
-                          {String(t('datasets.merge.noOptions', 'Нет вариантов'))}
-                        </SelectItem>
-                      )}
-                    </SelectContent>
-                  </Select>
-                </Field>
-
-                <Field>
-                  <FieldLabel>
-                    {String(t('datasets.merge.card.rightDatasetLabel', 'Правый датасет'))}
-                  </FieldLabel>
-                  <Select value={datasetRightId} onValueChange={setDatasetRightId}>
-                    <SelectTrigger
-                      className="min-w-40 h-8"
-                      title={String(t('datasets.merge.card.rightDatasetLabel', 'Правый датасет'))}
-                    >
-                      <SelectValue
-                        placeholder={String(
-                          t('datasets.merge.selectPlaceholder', 'Выберите датасет')
-                        )}
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {datasets.length > 0 ? (
-                        datasets.map((s) => (
-                          <SelectItem key={s} value={s}>
-                            {datasetTitleMap[s] || s}
-                          </SelectItem>
-                        ))
-                      ) : (
-                        <SelectItem value="" disabled>
-                          {String(t('datasets.merge.noOptions', 'Нет вариантов'))}
-                        </SelectItem>
-                      )}
-                    </SelectContent>
-                  </Select>
-                </Field>
-              </div>
-            </ItemContent>
-          </Item>
-
-          {/* Правила соответствия полей */}
-          <div className="space-y-2">
-            <ScrollArea className="max-h-72 max-w-full overflow-scroll">
-              <div className="space-y-2">
-                {rules.map((rule, idx) => (
-                  <Item key={idx} variant="outline">
-                    <ItemContent>
-                      <div className="grid md:grid-cols-[1fr_min-content_1fr_min-content] gap-2 items-center">
-                        <Autocomplete
-                          suggestions={suggestionsCombined}
-                          value={rule.tableColumn}
-                          onValueChange={(value) => {
-                            const next = [...rules]
-                            next[idx] = { ...next[idx], tableColumn: value }
-                            setRules(next)
-                          }}
+          </SheetDescription>
+        </SheetHeader>
+        <SheetBody>
+          <div className="space-y-4">
+            {/* Выбор датасетов */}
+            <Item variant="outline">
+              <ItemContent>
+                <div className="grid md:grid-cols-2 gap-2">
+                  <Field>
+                    <FieldLabel>
+                      {String(t('datasets.merge.card.leftDatasetLabel', 'Левый датасет'))}
+                    </FieldLabel>
+                    <Select value={datasetLeftId} onValueChange={setDatasetLeftId}>
+                      <SelectTrigger
+                        className="min-w-40 h-8"
+                        title={String(t('datasets.merge.card.leftDatasetLabel', 'Левый датасет'))}
+                      >
+                        <SelectValue
                           placeholder={String(
-                            t(
-                              'datasets.merge.leftFieldPlaceholder',
-                              'поле слева (например: users.id)'
-                            )
+                            t('datasets.merge.selectPlaceholder', 'Выберите датасет')
                           )}
                         />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {datasets.length > 0 ? (
+                          datasets.map((s) => (
+                            <SelectItem key={s} value={s}>
+                              {datasetTitleMap[s] || s}
+                            </SelectItem>
+                          ))
+                        ) : (
+                          <SelectItem value="" disabled>
+                            {String(t('datasets.merge.noOptions', 'Нет вариантов'))}
+                          </SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </Field>
 
-                        <Select
-                          value={rule.operator}
-                          onValueChange={(v) => {
-                            const next = [...rules]
-                            next[idx] = {
-                              ...next[idx],
-                              operator: v as (typeof operators)[number],
-                            }
-                            setRules(next)
-                          }}
-                        >
-                          <SelectTrigger
-                            className="min-w-24 h-8"
-                            title={String(t('datasets.merge.operatorLabel', 'Оператор'))}
-                          >
-                            <SelectValue
-                              placeholder={String(
-                                t('datasets.merge.operatorPlaceholder', 'оператор')
-                              )}
-                            />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {operators.map((op) => (
-                              <SelectItem key={op} value={op}>
-                                {op}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-
-                        <Autocomplete
-                          suggestions={suggestionsCombined}
-                          value={rule.aliasColumn}
-                          onValueChange={(value) => {
-                            const next = [...rules]
-                            next[idx] = { ...next[idx], aliasColumn: value }
-                            setRules(next)
-                          }}
+                  <Field>
+                    <FieldLabel>
+                      {String(t('datasets.merge.card.rightDatasetLabel', 'Правый датасет'))}
+                    </FieldLabel>
+                    <Select value={datasetRightId} onValueChange={setDatasetRightId}>
+                      <SelectTrigger
+                        className="min-w-40 h-8"
+                        title={String(t('datasets.merge.card.rightDatasetLabel', 'Правый датасет'))}
+                      >
+                        <SelectValue
                           placeholder={String(
-                            t(
-                              'datasets.merge.rightFieldPlaceholder',
-                              'поле справа (например: orders.user_id)'
-                            )
+                            t('datasets.merge.selectPlaceholder', 'Выберите датасет')
                           )}
                         />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {datasets.length > 0 ? (
+                          datasets.map((s) => (
+                            <SelectItem key={s} value={s}>
+                              {datasetTitleMap[s] || s}
+                            </SelectItem>
+                          ))
+                        ) : (
+                          <SelectItem value="" disabled>
+                            {String(t('datasets.merge.noOptions', 'Нет вариантов'))}
+                          </SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                </div>
+              </ItemContent>
+            </Item>
 
-                        <div className="flex items-center gap-2">
+            {/* Правила соответствия полей */}
+            <div className="space-y-2">
+              <ScrollArea className="max-h-72 max-w-full overflow-scroll">
+                <div className="space-y-2">
+                  {rules.map((rule, idx) => (
+                    <Item key={idx} variant="outline">
+                      <ItemContent>
+                        <div className="grid md:grid-cols-[1fr_min-content_1fr_min-content] gap-2 items-center">
+                          <Autocomplete
+                            suggestions={suggestionsCombined}
+                            value={rule.tableColumn}
+                            onValueChange={(value) => {
+                              const next = [...rules]
+                              next[idx] = { ...next[idx], tableColumn: value }
+                              setRules(next)
+                            }}
+                            placeholder={String(
+                              t(
+                                'datasets.merge.leftFieldPlaceholder',
+                                'поле слева (например: users.id)'
+                              )
+                            )}
+                          />
+
                           <Select
-                            value={rule.cond || 'and'}
+                            value={rule.operator}
                             onValueChange={(v) => {
                               const next = [...rules]
                               next[idx] = {
                                 ...next[idx],
-                                cond: v as (typeof conds)[number],
+                                operator: v as (typeof operators)[number],
                               }
                               setRules(next)
                             }}
                           >
                             <SelectTrigger
                               className="min-w-24 h-8"
-                              title={String(t('datasets.merge.condLabel', 'Условие'))}
+                              title={String(t('datasets.merge.operatorLabel', 'Оператор'))}
                             >
-                              <SelectValue placeholder="and/or" />
+                              <SelectValue
+                                placeholder={String(
+                                  t('datasets.merge.operatorPlaceholder', 'оператор')
+                                )}
+                              />
                             </SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="and">AND</SelectItem>
-                              <SelectItem value="or">OR</SelectItem>
+                              {operators.map((op) => (
+                                <SelectItem key={op} value={op}>
+                                  {op}
+                                </SelectItem>
+                              ))}
                             </SelectContent>
                           </Select>
 
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title={String(t('datasets.merge.deleteRuleTitle', 'Удалить правило'))}
-                            onClick={() => {
-                              const next = rules.filter((_, i) => i !== idx)
+                          <Autocomplete
+                            suggestions={suggestionsCombined}
+                            value={rule.aliasColumn}
+                            onValueChange={(value) => {
+                              const next = [...rules]
+                              next[idx] = { ...next[idx], aliasColumn: value }
                               setRules(next)
                             }}
-                          >
-                            <TrashIcon />
-                          </Button>
+                            placeholder={String(
+                              t(
+                                'datasets.merge.rightFieldPlaceholder',
+                                'поле справа (например: orders.user_id)'
+                              )
+                            )}
+                          />
+
+                          <div className="flex items-center gap-2">
+                            <Select
+                              value={rule.cond || 'and'}
+                              onValueChange={(v) => {
+                                const next = [...rules]
+                                next[idx] = {
+                                  ...next[idx],
+                                  cond: v as (typeof conds)[number],
+                                }
+                                setRules(next)
+                              }}
+                            >
+                              <SelectTrigger
+                                className="min-w-24 h-8"
+                                title={String(t('datasets.merge.condLabel', 'Условие'))}
+                              >
+                                <SelectValue placeholder="and/or" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="and">AND</SelectItem>
+                                <SelectItem value="or">OR</SelectItem>
+                              </SelectContent>
+                            </Select>
+
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              title={String(t('datasets.merge.deleteRuleTitle', 'Удалить правило'))}
+                              onClick={() => {
+                                const next = rules.filter((_, i) => i !== idx)
+                                setRules(next)
+                              }}
+                            >
+                              <TrashIcon />
+                            </Button>
+                          </div>
                         </div>
-                      </div>
-                    </ItemContent>
-                  </Item>
-                ))}
+                      </ItemContent>
+                    </Item>
+                  ))}
 
-                <div ref={bottomRef} />
-              </div>
-            </ScrollArea>
+                  <div ref={bottomRef} />
+                </div>
+              </ScrollArea>
 
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setRules([...rules, { tableColumn: '', aliasColumn: '', operator: '=' }])
-              }}
-            >
-              <PlusIcon /> {String(t('datasets.merge.addRuleBtnName', 'Добавить правило'))}
-            </Button>
-          </div>
-
-          {/* Действия */}
-          <div className="flex gap-2">
-            <DialogClose asChild>
-              <Button variant="outline">
-                {String(t('datasets.merge.closeBtnName', 'Закрыть'))}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setRules([...rules, { tableColumn: '', aliasColumn: '', operator: '=' }])
+                }}
+              >
+                <PlusIcon /> {String(t('datasets.merge.addRuleBtnName', 'Добавить правило'))}
               </Button>
-            </DialogClose>
-            <Button onClick={handleSave}>
-              {props.saveBtnName || String(t('datasets.merge.saveBtnName', 'Сохранить'))}
-            </Button>
+            </div>
           </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+        </SheetBody>
+        <SheetFooter>
+          <SheetClose asChild>
+            <Button variant="outline">{String(t('datasets.merge.closeBtnName', 'Закрыть'))}</Button>
+          </SheetClose>
+          <Button onClick={handleSave}>
+            {props.saveBtnName || String(t('datasets.merge.saveBtnName', 'Сохранить'))}
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   )
 }

@@ -2,15 +2,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { DataSourceSelect } from '~/components/datasource/data-source-select'
 import { Button } from '~/components/ui/button'
 import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '~/components/ui/dialog'
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetBody,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '../tool-sheet'
 import { SqlEditor } from '../sql-editor'
 import { Spinner } from '~/components/ui/spinner'
 import { usePage } from '@inertiajs/react'
@@ -97,41 +98,41 @@ export function SqlDataset(props: SqlEditorProps) {
   }
 
   return (
-    <Dialog open={props.open || open} onOpenChange={props.onOpenChange || setOpen}>
-      <DialogTrigger asChild>{props.children}</DialogTrigger>
-      <DialogContent className="max-w-[92vw] sm:max-w-md md:max-w-lg lg:max-w-xl xl:max-w-2xl max-h-[75vh] overflow-y-auto p-4">
-        <DialogHeader>
-          <DialogTitle>{String(t('datasets.sql.name', 'Sql запрос'))}</DialogTitle>
-          <DialogDescription></DialogDescription>
-        </DialogHeader>
+    <Sheet open={props.open ?? open} onOpenChange={props.onOpenChange || setOpen}>
+      <SheetTrigger asChild>{props.children}</SheetTrigger>
+      <SheetContent>
+        <SheetHeader>
+          <SheetTitle>{String(t('datasets.sql.name', 'Sql запрос'))}</SheetTitle>
+          <SheetDescription></SheetDescription>
+        </SheetHeader>
+        <SheetBody>
+          <DataSourceSelect value={sourceId} onChange={setSourceId} />
 
-        <DataSourceSelect value={sourceId} onChange={setSourceId} />
+          <div className="relative">
+            <SqlEditor
+              value={query}
+              onChange={setQuery}
+              tables={tables}
+              suggestions={props.suggestions}
+            />
 
-        <div className="relative">
-          <SqlEditor
-            value={query}
-            onChange={setQuery}
-            tables={tables}
-            suggestions={props.suggestions}
-          />
-
-          {isShowLoading && (
-            <div className="absolute bottom-4 right-2">
-              <Spinner className="text-muted-foreground" />
-            </div>
-          )}
-        </div>
-
-        <DialogFooter>
-          <DialogClose asChild>
+            {isShowLoading && (
+              <div className="absolute bottom-4 right-2">
+                <Spinner className="text-muted-foreground" />
+              </div>
+            )}
+          </div>
+        </SheetBody>
+        <SheetFooter>
+          <SheetClose asChild>
             <Button variant="outline">{String(t('datasets.sql.closeBtnName', 'Закрыть'))}</Button>
-          </DialogClose>
+          </SheetClose>
           <Button type="submit" onClick={handleSave}>
             {props.saveBtnName || String(t('datasets.sql.saveBtnName', 'Добавить'))}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   )
 }
 

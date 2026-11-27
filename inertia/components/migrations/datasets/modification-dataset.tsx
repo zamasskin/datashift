@@ -11,14 +11,15 @@ import {
 } from '~/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs'
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-  DialogFooter,
-  DialogClose,
-} from '~/components/ui/dialog'
+  Sheet,
+  SheetContent,
+  SheetBody,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+  SheetFooter,
+  SheetClose,
+} from '../tool-sheet'
 import { PlusIcon, TrashIcon } from 'lucide-react'
 import { Item, ItemContent } from '~/components/ui/item'
 import { Checkbox } from '~/components/ui/checkbox'
@@ -213,291 +214,306 @@ export function ModificationDataset(props: ModificationDatasetProps) {
   }
 
   return (
-    <Dialog open={props.open || open} onOpenChange={props.onOpenChange || setOpen}>
-      <DialogTrigger asChild>{props.children}</DialogTrigger>
-      <DialogContent className="w-[95vw] sm:max-w-xl md:max-w-2xl lg:max-w-3xl xl:max-w-4xl max-h-[85vh] overflow-hidden p-4">
-        <DialogHeader>
-          <DialogTitle>{t('datasets.modification.name', 'Модификация')}</DialogTitle>
-        </DialogHeader>
-
-        <div className="space-y-4 py-2">
-          <Field>
-            <FieldLabel>{t('datasets.modification.datasetLabel', 'Датасет')}</FieldLabel>
-            <Select value={datasetId} onValueChange={setDatasetId}>
-              <SelectTrigger
-                className="min-w-40 h-8"
-                title={t('datasets.modification.datasetLabel', 'Датасет')}
-              >
-                <SelectValue
-                  placeholder={t('datasets.modification.selectPlaceholder', 'Выберите датасет')}
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {datasets.length > 0 ? (
-                  datasets.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {datasetTitleMap[s] || s}
+    <Sheet open={props.open ?? open} onOpenChange={props.onOpenChange || setOpen}>
+      <SheetTrigger asChild>{props.children}</SheetTrigger>
+      <SheetContent>
+        <SheetHeader>
+          <SheetTitle>{t('datasets.modification.name', 'Модификация')}</SheetTitle>
+        </SheetHeader>
+        <SheetBody>
+          <div className="space-y-4 py-2">
+            <Field>
+              <FieldLabel>{t('datasets.modification.datasetLabel', 'Датасет')}</FieldLabel>
+              <Select value={datasetId} onValueChange={setDatasetId}>
+                <SelectTrigger
+                  className="min-w-40 h-8"
+                  title={t('datasets.modification.datasetLabel', 'Датасет')}
+                >
+                  <SelectValue
+                    placeholder={t('datasets.modification.selectPlaceholder', 'Выберите датасет')}
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {datasets.length > 0 ? (
+                    datasets.map((s) => (
+                      <SelectItem key={s} value={s}>
+                        {datasetTitleMap[s] || s}
+                      </SelectItem>
+                    ))
+                  ) : (
+                    <SelectItem value="__no_datasets__" disabled>
+                      {t('datasets.modification.noOptions', 'Нет вариантов')}
                     </SelectItem>
-                  ))
-                ) : (
-                  <SelectItem value="__no_datasets__" disabled>
-                    {t('datasets.modification.noOptions', 'Нет вариантов')}
-                  </SelectItem>
-                )}
-              </SelectContent>
-            </Select>
-            {!datasetId.trim() && (
-              <FieldError>
-                {t('datasets.modification.datasetErrorRequired', 'Укажите идентификатор датасета')}
-              </FieldError>
-            )}
-          </Field>
+                  )}
+                </SelectContent>
+              </Select>
+              {!datasetId.trim() && (
+                <FieldError>
+                  {t(
+                    'datasets.modification.datasetErrorRequired',
+                    'Укажите идентификатор датасета'
+                  )}
+                </FieldError>
+              )}
+            </Field>
 
-          <Tabs defaultValue="new" className="w-full">
-            <TabsList>
-              <TabsTrigger value="new">
-                {t('datasets.modification.tabs.new', 'Добавить')}
-              </TabsTrigger>
-              <TabsTrigger value="rename">
-                {t('datasets.modification.tabs.rename', 'Переименовать')}
-              </TabsTrigger>
-              <TabsTrigger value="drop">
-                {t('datasets.modification.tabs.drop', 'Удалить')}
-              </TabsTrigger>
-            </TabsList>
+            <Tabs defaultValue="new" className="w-full">
+              <TabsList>
+                <TabsTrigger value="new">
+                  {t('datasets.modification.tabs.new', 'Добавить')}
+                </TabsTrigger>
+                <TabsTrigger value="rename">
+                  {t('datasets.modification.tabs.rename', 'Переименовать')}
+                </TabsTrigger>
+                <TabsTrigger value="drop">
+                  {t('datasets.modification.tabs.drop', 'Удалить')}
+                </TabsTrigger>
+              </TabsList>
 
-            <TabsContent value="new" className="mt-3">
-              <Field>
-                <FieldLabel>{t('datasets.modification.card.newColumnsLabel', 'Новые колонки')}</FieldLabel>
-                <div className="space-y-2 py-2">
-                  {newColumns.map((col, idx) => (
-                    <div key={idx} className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <Input
-                          placeholder="new_column_name"
-                          value={col.name}
-                          onChange={(e) => patchNewColumnName(idx, e.target.value)}
-                          className="h-8"
-                        />
-                        {activeNewIdx === idx ? (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => setActiveNewIdx(null)}
-                          >
-                            {t('datasets.modification.hideBtnName', 'Скрыть')}
-                          </Button>
-                        ) : (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setActiveNewIdx(idx)}
-                          >
-                            {t('datasets.modification.editBtnName', 'Редактировать')}
-                          </Button>
-                        )}
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          title={t('datasets.modification.deleteColumnTitle', 'Удалить колонку')}
-                          onClick={() => removeNewColumn(idx)}
-                          className="h-7 w-7"
-                        >
-                          <TrashIcon className="h-4 w-4" />
-                        </Button>
-                      </div>
-
-                      {activeNewIdx === idx && (
-                        <ColumnValueEditor
-                          value={col.value}
-                          onChange={(v) => patchNewColumnValue(idx, v)}
-                          onRemove={() => removeNewColumn(idx)}
-                          columns={availableColumns}
-                          params={availableParams}
-                        />
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                <Button type="button" variant="outline" onClick={addNewColumn}>
-                  <PlusIcon className="mr-1" />{' '}
-                  {t('datasets.modification.addColumnBtnName', 'Добавить колонку')}
-                </Button>
-              </Field>
-            </TabsContent>
-
-            <TabsContent value="rename" className="mt-3">
-              <Field>
-                <FieldLabel>
-                  {t('datasets.modification.renameColumnsLabel', 'Переименовать колонки')}
-                </FieldLabel>
-                <div className="max-h-72 max-w-full overflow-scroll">
-                  <ScrollArea>
-                    <div className="space-y-2 py-2">
-                      {renamePairs.map((p, idx) => (
-                        <div key={idx} className="flex items-center gap-2">
-                          <Select
-                            value={p.from}
-                            onValueChange={(v) => patchRenamePair(idx, { from: v })}
-                          >
-                            <SelectTrigger
-                              className="min-w-40 h-8"
-                              title={t('datasets.modification.oldColumnLabel', 'Старая колонка')}
-                            >
-                              <SelectValue
-                                placeholder={t('datasets.modification.oldNamePlaceholder', 'old_name')}
-                              />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {availableColumns.length > 0 ? (
-                                availableColumns.map((c) => (
-                                  <SelectItem key={c} value={c}>
-                                    {c}
-                                  </SelectItem>
-                                ))
-                              ) : (
-                                <SelectItem value="__no_columns__" disabled>
-                                  {t('datasets.modification.noColumns', 'Нет колонок')}
-                                </SelectItem>
-                              )}
-                            </SelectContent>
-                          </Select>
+              <TabsContent value="new" className="mt-3">
+                <Field>
+                  <FieldLabel>
+                    {t('datasets.modification.card.newColumnsLabel', 'Новые колонки')}
+                  </FieldLabel>
+                  <div className="space-y-2 py-2">
+                    {newColumns.map((col, idx) => (
+                      <div key={idx} className="space-y-2">
+                        <div className="flex items-center gap-2">
                           <Input
-                            placeholder={t('datasets.modification.newNamePlaceholder', 'new_name')}
-                            value={p.to}
-                            onChange={(e) => patchRenamePair(idx, { to: e.target.value })}
+                            placeholder="new_column_name"
+                            value={col.name}
+                            onChange={(e) => patchNewColumnName(idx, e.target.value)}
                             className="h-8"
                           />
+                          {activeNewIdx === idx ? (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => setActiveNewIdx(null)}
+                            >
+                              {t('datasets.modification.hideBtnName', 'Скрыть')}
+                            </Button>
+                          ) : (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setActiveNewIdx(idx)}
+                            >
+                              {t('datasets.modification.editBtnName', 'Редактировать')}
+                            </Button>
+                          )}
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
-                            onClick={() => removeRenamePair(idx)}
-                            title={t('datasets.modification.deleteTitle', 'Удалить')}
+                            title={t('datasets.modification.deleteColumnTitle', 'Удалить колонку')}
+                            onClick={() => removeNewColumn(idx)}
                             className="h-7 w-7"
                           >
                             <TrashIcon className="h-4 w-4" />
                           </Button>
                         </div>
-                      ))}
-                    </div>
-                  </ScrollArea>
-                </div>
 
-                <Button type="button" variant="outline" onClick={addRenamePair}>
-                  <PlusIcon className="mr-1" />{' '}
-                  {t('datasets.modification.addRenameBtnName', 'Добавить переименование')}
-                </Button>
-              </Field>
-            </TabsContent>
+                        {activeNewIdx === idx && (
+                          <ColumnValueEditor
+                            value={col.value}
+                            onChange={(v) => patchNewColumnValue(idx, v)}
+                            onRemove={() => removeNewColumn(idx)}
+                            columns={availableColumns}
+                            params={availableParams}
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
 
-            <TabsContent value="drop" className="mt-3">
-              <Field>
-                <FieldLabel>{t('datasets.modification.dropColumnsLabel', 'Удалить колонки')}</FieldLabel>
-                <div className="max-h-48 max-w-full overflow-scroll border rounded-md p-2">
-                  <ScrollArea>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 py-1">
-                      {dropOptions.length > 0 ? (
-                        dropOptions.map((c) => (
-                          <label key={c} className="flex items-center gap-2">
-                            <Checkbox
-                              checked={bulkDropSelection.includes(c)}
-                              onCheckedChange={(val) => {
-                                const checked = Boolean(val)
-                                setBulkDropSelection((prev) =>
-                                  checked
-                                    ? [...prev, c].filter((v, i, arr) => arr.indexOf(v) === i)
-                                    : prev.filter((x) => x !== c)
-                                )
-                              }}
-                              aria-label={c}
+                  <Button type="button" variant="outline" onClick={addNewColumn}>
+                    <PlusIcon className="mr-1" />{' '}
+                    {t('datasets.modification.addColumnBtnName', 'Добавить колонку')}
+                  </Button>
+                </Field>
+              </TabsContent>
+
+              <TabsContent value="rename" className="mt-3">
+                <Field>
+                  <FieldLabel>
+                    {t('datasets.modification.renameColumnsLabel', 'Переименовать колонки')}
+                  </FieldLabel>
+                  <div className="max-h-72 max-w-full overflow-scroll">
+                    <ScrollArea>
+                      <div className="space-y-2 py-2">
+                        {renamePairs.map((p, idx) => (
+                          <div key={idx} className="flex items-center gap-2">
+                            <Select
+                              value={p.from}
+                              onValueChange={(v) => patchRenamePair(idx, { from: v })}
+                            >
+                              <SelectTrigger
+                                className="min-w-40 h-8"
+                                title={t('datasets.modification.oldColumnLabel', 'Старая колонка')}
+                              >
+                                <SelectValue
+                                  placeholder={t(
+                                    'datasets.modification.oldNamePlaceholder',
+                                    'old_name'
+                                  )}
+                                />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {availableColumns.length > 0 ? (
+                                  availableColumns.map((c) => (
+                                    <SelectItem key={c} value={c}>
+                                      {c}
+                                    </SelectItem>
+                                  ))
+                                ) : (
+                                  <SelectItem value="__no_columns__" disabled>
+                                    {t('datasets.modification.noColumns', 'Нет колонок')}
+                                  </SelectItem>
+                                )}
+                              </SelectContent>
+                            </Select>
+                            <Input
+                              placeholder={t(
+                                'datasets.modification.newNamePlaceholder',
+                                'new_name'
+                              )}
+                              value={p.to}
+                              onChange={(e) => patchRenamePair(idx, { to: e.target.value })}
+                              className="h-8"
                             />
-                            <span className="text-sm font-mono">{c}</span>
-                          </label>
-                        ))
-                      ) : (
-                        <div className="text-sm text-muted-foreground">
-                          {t('datasets.modification.noColumns', 'Нет колонок')}
-                        </div>
-                      )}
-                    </div>
-                  </ScrollArea>
-                </div>
-                <div className="mt-2 flex gap-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setBulkDropSelection(dropOptions)}
-                    disabled={dropOptions.length === 0}
-                  >
-                    {t('datasets.modification.selectAllBtnName', 'Выделить все')}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => {
-                      setDropColumns((prev) => [
-                        ...prev,
-                        ...bulkDropSelection.filter((c) => !prev.includes(c)),
-                      ])
-                      setBulkDropSelection([])
-                    }}
-                    disabled={bulkDropSelection.length === 0}
-                  >
-                    {t('datasets.modification.addSelectedBtnName', 'Добавить выбранные')}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    onClick={() => setDropColumns([])}
-                    disabled={dropColumns.length === 0}
-                  >
-                    {t('datasets.modification.clearListBtnName', 'Очистить список')}
-                  </Button>
-                </div>
-                <div className="max-h-72 max-w-full overflow-scroll">
-                  <ScrollArea>
-                    <div className="flex flex-wrap gap-2 py-2">
-                      {dropColumns.map((c, idx) => (
-                        <div
-                          key={`${c}-${idx}`}
-                          className="flex items-center gap-2 border rounded px-2 py-1"
-                        >
-                          <span className="text-sm font-mono">{c}</span>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => removeDropColumn(idx)}
-                            title={t('datasets.modification.deleteTitle', 'Удалить')}
-                            className="h-7 w-7"
-                          >
-                            <TrashIcon className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  </ScrollArea>
-                </div>
-              </Field>
-            </TabsContent>
-          </Tabs>
-        </div>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => removeRenamePair(idx)}
+                              title={t('datasets.modification.deleteTitle', 'Удалить')}
+                              className="h-7 w-7"
+                            >
+                              <TrashIcon className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    </ScrollArea>
+                  </div>
 
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="secondary">{t('datasets.modification.closeBtnName', 'Закрыть')}</Button>
-          </DialogClose>
+                  <Button type="button" variant="outline" onClick={addRenamePair}>
+                    <PlusIcon className="mr-1" />{' '}
+                    {t('datasets.modification.addRenameBtnName', 'Добавить переименование')}
+                  </Button>
+                </Field>
+              </TabsContent>
+
+              <TabsContent value="drop" className="mt-3">
+                <Field>
+                  <FieldLabel>
+                    {t('datasets.modification.dropColumnsLabel', 'Удалить колонки')}
+                  </FieldLabel>
+                  <div className="max-h-48 max-w-full overflow-scroll border rounded-md p-2">
+                    <ScrollArea>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 py-1">
+                        {dropOptions.length > 0 ? (
+                          dropOptions.map((c) => (
+                            <label key={c} className="flex items-center gap-2">
+                              <Checkbox
+                                checked={bulkDropSelection.includes(c)}
+                                onCheckedChange={(val) => {
+                                  const checked = Boolean(val)
+                                  setBulkDropSelection((prev) =>
+                                    checked
+                                      ? [...prev, c].filter((v, i, arr) => arr.indexOf(v) === i)
+                                      : prev.filter((x) => x !== c)
+                                  )
+                                }}
+                                aria-label={c}
+                              />
+                              <span className="text-sm font-mono">{c}</span>
+                            </label>
+                          ))
+                        ) : (
+                          <div className="text-sm text-muted-foreground">
+                            {t('datasets.modification.noColumns', 'Нет колонок')}
+                          </div>
+                        )}
+                      </div>
+                    </ScrollArea>
+                  </div>
+                  <div className="mt-2 flex gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setBulkDropSelection(dropOptions)}
+                      disabled={dropOptions.length === 0}
+                    >
+                      {t('datasets.modification.selectAllBtnName', 'Выделить все')}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        setDropColumns((prev) => [
+                          ...prev,
+                          ...bulkDropSelection.filter((c) => !prev.includes(c)),
+                        ])
+                        setBulkDropSelection([])
+                      }}
+                      disabled={bulkDropSelection.length === 0}
+                    >
+                      {t('datasets.modification.addSelectedBtnName', 'Добавить выбранные')}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      onClick={() => setDropColumns([])}
+                      disabled={dropColumns.length === 0}
+                    >
+                      {t('datasets.modification.clearListBtnName', 'Очистить список')}
+                    </Button>
+                  </div>
+                  <div className="max-h-72 max-w-full overflow-scroll">
+                    <ScrollArea>
+                      <div className="flex flex-wrap gap-2 py-2">
+                        {dropColumns.map((c, idx) => (
+                          <div
+                            key={`${c}-${idx}`}
+                            className="flex items-center gap-2 border rounded px-2 py-1"
+                          >
+                            <span className="text-sm font-mono">{c}</span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => removeDropColumn(idx)}
+                              title={t('datasets.modification.deleteTitle', 'Удалить')}
+                              className="h-7 w-7"
+                            >
+                              <TrashIcon className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    </ScrollArea>
+                  </div>
+                </Field>
+              </TabsContent>
+            </Tabs>
+          </div>
+        </SheetBody>
+        <SheetFooter>
+          <SheetClose asChild>
+            <Button variant="secondary">
+              {t('datasets.modification.closeBtnName', 'Закрыть')}
+            </Button>
+          </SheetClose>
           <Button onClick={handleSave} disabled={props.isLoading || !datasetId.trim()}>
             {props.saveBtnName || t('datasets.modification.saveBtnName', 'Сохранить')}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   )
 }
 
@@ -558,10 +574,14 @@ function ColumnValueEditor({
         <div className="flex justify-between">
           <Select value={type} onValueChange={(t) => setType(t as ColumnValue['type'])}>
             <SelectTrigger className="min-w-40 h-8">
-              <SelectValue placeholder={t('datasets.modification.valueTypePlaceholder', 'Тип значения')} />
+              <SelectValue
+                placeholder={t('datasets.modification.valueTypePlaceholder', 'Тип значения')}
+              />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="reference">{t('datasets.modification.reference', 'ссылка')}</SelectItem>
+              <SelectItem value="reference">
+                {t('datasets.modification.reference', 'ссылка')}
+              </SelectItem>
               <SelectItem value="literal">
                 {t('datasets.modification.literal', 'литерал')}
               </SelectItem>
