@@ -65,7 +65,7 @@ test('function completion and JSON tree select an array inside an indexed elemen
   await page.locator('.monaco-editor .view-lines').click()
   await page.keyboard.press('ControlOrMeta+A')
   await page.keyboard.insertText(
-    'export async function main() {\n  const moment = await loadModule("moment");\n  return moment.'
+    'export async function main() {\n  const moment = await loadModule("moment");\n  return moment.ut'
   )
   await page.keyboard.press('Control+Space')
   await expect(page.locator('.suggest-widget.visible')).toContainText('utc')

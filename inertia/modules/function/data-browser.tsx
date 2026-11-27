@@ -93,7 +93,7 @@ export function FunctionDataBrowser(
           type="button"
           variant="outline"
           size="sm"
-          className="w-full whitespace-normal"
+          className="h-auto min-h-8 w-full whitespace-normal py-2 leading-snug"
           disabled={props.refreshingBlocks || !props.availableBlocks?.length}
           onClick={props.onRefreshBlocks}
         >
